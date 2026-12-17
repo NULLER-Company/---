@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Реставратор монет</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<!-- Яндекс Игры SDK (локально файл отсутствует — игра работает и без него) -->
+<script src="/sdk.js"></script>
+<style>
+  :root{
+    --ink:#140b05; --panel:#2b1a0e; --panel2:#3d2614; --edge:#8a5a2b;
+    --gold:#ffd23c; --txt:#f3e2bf; --green:#6fdc5a; --red:#e8573f;
+    --hud:56px;
+  }
+  html,body{margin:0;height:100%;overflow:hidden;background:#140b05;color:var(--txt);
+    font-family:'Press Start 2P',monospace;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;}
+  canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;
+    image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;}
+  canvas.px{image-rendering:pixelated;image-rendering:crisp-edges;}
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px 12px;
+    align-items:center;justify-content:space-between;padding:8px 12px;
+    background:linear-gradient(#3a2412,#26160b);border-bottom:4px solid var(--ink);
+    box-shadow:0 4px 0 rgba(0,0,0,.35), inset 0 -3px 0 rgba(0,0,0,.35), inset 0 3px 0 rgba(255,220,160,.12);}
+  .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .pill{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#150c06;font-size:11px;
+    box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #5a3a1c;}
+  #balanceTxt{color:var(--gold);font-size:13px;min-width:48px}
+  #incomeTxt{color:#7CFF6B;font-size:9px}
+  .flash{animation:flash .35s steps(3)}
+  @keyframes flash{0%{color:#fff}50%{color:#7CFF6B}100%{color:var(--gold)}}
+  .btn{font-family:inherit;font-size:10px;color:var(--txt);cursor:pointer;border:0;padding:10px 12px;
+    background:#5a3a1c;letter-spacing:0;touch-action:manipulation;
+    box-shadow:0 0 0 3px var(--ink), inset -3px -3px 0 rgba(0,0,0,.4), inset 3px 3px 0 rgba(255,255,255,.18);}
+  .btn:hover:not(:disabled){filter:brightness(1.2)}
+  .btn:active:not(:disabled){transform:translateY(2px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.active{background:#2f7a2a;color:#eaffd8}
+  .btn.gold{background:#b8860b;color:#fff6c8}
+  .btn.green{background:#2f7a2a;color:#eaffd8}
+  .btn.red{background:#8a2c1c}
+  .btn.blue{background:#2a5f86;color:#e0f4ff}
+  /* ---------- Market ---------- */
+  #shop{position:fixed;right:0;bottom:0;top:var(--hud);width:min(400px,100vw);z-index:15;
+    transform:translateX(104%);transition:transform .28s steps(7);
+    background:linear-gradient(#2b1a0e,#1d1109);border-left:4px solid var(--ink);
+    box-shadow:-4px 0 0 rgba(0,0,0,.4), inset 4px 0 0 #5a3a1c;display:flex;flex-direction:column;}
+  #shop.open{transform:translateX(0)}
+  #shopHead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;
+    border-bottom:4px solid var(--ink);background:#3d2614;font-size:12px;color:var(--gold)}
+  #shopBody{overflow-y:auto;padding:12px 14px 30px;flex:1;scrollbar-width:thin;scrollbar-color:#8a5a2b #150c06}
+  #shopBody h3{font-size:10px;color:#c9a46a;margin:16px 0 10px;font-weight:normal;
+    border-bottom:3px dashed #5a3a1c;padding-bottom:6px}
+  .card{display:flex;gap:10px;align-items:center;padding:10px;margin-bottom:10px;background:#150c06;
+    box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #4a2e16;}
+  .card.info{padding:6px 10px;opacity:.95}
+  .card.locked{opacity:.6}
+  .card canvas.ico{width:48px;height:48px;flex:none;background:#24160c;box-shadow:inset 0 0 0 2px #4a2e16}
+  .card .meta{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .card .meta b{font-size:10px;font-weight:normal}
+  .card .meta small{font-size:8px;line-height:1.5;color:#b99d73}
+  .pips{display:flex;gap:3px;flex-wrap:wrap}
+  .pips i{display:block;width:8px;height:8px;background:#3a2a1a}
+  .pips i.on{background:var(--gold)}
+  .card .btn{font-size:9px;padding:9px 8px;white-space:nowrap}
+  /* ---------- Заказ ---------- */
+  #order{position:fixed;left:10px;top:calc(var(--hud) + 10px);width:232px;z-index:12;background:rgba(21,12,6,.93);
+    box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #8a5a2b;font-size:8px;line-height:1.6}
+  #orderHead{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#3d2614;color:var(--gold);cursor:pointer;font-size:9px}
+  #orderBody{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+  #order.min #orderBody{display:none}
+  #orderBtn{font-size:9px;padding:9px 8px}
+  /* ---------- Музей ---------- */
+  #museum{position:fixed;inset:0;z-index:24;display:none;align-items:center;justify-content:center;
+    background:rgba(10,5,2,.72);padding:calc(var(--hud) + 8px) 8px 8px;box-sizing:border-box}
+  #museum.open{display:flex}
+  #museumPanel{width:min(780px,100%);max-height:100%;display:flex;flex-direction:column;
+    background:linear-gradient(#2b1a0e,#1d1109);box-shadow:0 0 0 4px var(--ink), inset 0 0 0 3px #8a5a2b}
+  #museumHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#3d2614;
+    border-bottom:4px solid var(--ink);font-size:12px;color:var(--gold)}
+  #museumBody{overflow-y:auto;padding:12px 14px 18px;scrollbar-width:thin;scrollbar-color:#8a5a2b #150c06}
+  .era{margin-bottom:18px}
+  .eraTitle{font-size:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .eraTitle .cnt{color:#d9c39a;font-size:9px}
+  .eraTitle .ok{color:#7CFF6B;font-size:9px;font-weight:normal}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .slot{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;background:#150c06;text-align:center;
+    box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #4a2e16}
+  .slot.own{box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #b8860b}
+  .slot canvas{width:64px;height:64px;background:#24160c}
+  .slot b{font-size:8px;font-weight:normal;line-height:1.4}
+  .slot small{font-size:7px;color:#7CFF6B}
+  .slot.empty small{color:#8a7350}
+  .eraNote{display:block;margin-top:6px;font-size:7px;line-height:1.6;color:#b99d73}
+  @media (max-width:560px){ .slots{grid-template-columns:repeat(2,1fr)} }
+  /* ---------- Меню монеты ---------- */
+  #coinMenu{position:fixed;z-index:18;width:196px;display:none;flex-direction:column;gap:8px;padding:10px;
+    background:#1d1109;box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #8a5a2b}
+  #cmTitle{font-size:9px;line-height:1.5}
+  #cmInfo{font-size:8px;color:#d9c39a;line-height:1.5}
+  #coinMenu .btn{font-size:8px;padding:10px 6px;width:100%}
+  /* ---------- Misc ---------- */
+  #toast{position:fixed;left:50%;top:calc(var(--hud) + 14px);transform:translateX(-50%);z-index:30;
+    display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:90vw}
+  .toast{font-size:10px;padding:10px 14px;background:#150c06;color:var(--txt);text-align:center;line-height:1.5;
+    box-shadow:0 0 0 3px var(--ink), inset 0 0 0 2px #8a5a2b;animation:tin .2s steps(4), tout .4s steps(4) 2.3s forwards}
+  .toast.good{color:var(--green)} .toast.bad{color:#ff8f7a}
+  @keyframes tin{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes tout{to{opacity:0;transform:translateY(-10px)}}
+  #hint{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:5;font-size:8px;color:#e8d3a6;
+    background:rgba(20,11,5,.72);padding:7px 10px;pointer-events:none;white-space:nowrap;max-width:96vw;overflow:hidden;
+    text-overflow:ellipsis;transition:opacity 1s}
+  #loading{position:fixed;inset:0;z-index:50;background:#140b05;display:flex;align-items:center;justify-content:center;
+    font-size:14px;color:var(--gold)}
+  #pauseOv{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:rgba(10,5,2,.78);color:var(--gold);font-size:18px}
+  @media (max-width:700px){ .btn{font-size:8px;padding:8px 8px} .pill{font-size:9px;padding:8px} #hint{display:none} #order{width:200px} }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<header id="hud">
+  <div class="grp">
+    <div class="pill"><canvas id="hudCoin" class="px" width="24" height="24" style="width:24px;height:24px"></canvas><span id="balanceTxt">0</span><span id="incomeTxt"></span></div>
+    <div class="pill" id="slots">СТОЛ 0/12</div>
+  </div>
+  <div class="grp">
+    <button class="btn active" id="toolBrush" title="Кисть: обычная грязь">КИСТЬ</button>
+    <button class="btn" id="toolScr" title="Шабер: единственный инструмент для ржавчины и камня (царапины только при очень долгом трении)">ШАБЕР</button>
+    <button class="btn" id="toolPol" title="Полироль: блеск +30% к цене">ПОЛИРОЛЬ</button>
+    <button class="btn" id="toolHand" title="Рука: таскать монеты, тап по монете — меню">РУКА</button>
+  </div>
+  <div class="grp">
+    <button class="btn blue" id="museumBtn">МУЗЕЙ 0/16</button>
+    <button class="btn green" id="sellAll">ПРОДАТЬ ВСЕ ОЧИЩЕННЫЕ</button>
+    <button class="btn gold" id="marketBtn">РЫНОК</button>
+    <button class="btn green" id="adBtn">МЕШОК ЗА РЕКЛАМУ</button>
+    <button class="btn" id="muteBtn">ЗВУК: ВКЛ</button>
+  </div>
+</header>
+<aside id="shop">
+  <div id="shopHead"><span>РЫНОК</span><button class="btn red" id="shopClose">X</button></div>
+  <div id="shopBody"></div>
+</aside>
+<div id="order">
+  <div id="orderHead"><span>ЗАКАЗ</span><span id="orderTimer">0:00</span></div>
+  <div id="orderBody">
+    <div id="orderReq"></div>
+    <div id="orderRew"></div>
+    <div id="orderHave"></div>
+    <button class="btn green" id="orderBtn" disabled>СДАТЬ</button>
+  </div>
+</div>
+<div id="museum">
+  <div id="museumPanel">
+    <div id="museumHead">
+      <span>МУЗЕЙ</span>
+      <span id="museumInc" style="font-size:9px;color:#7CFF6B"></span>
+      <span style="display:flex;gap:8px"><button class="btn green" id="museumGive">СДАТЬ ПОДХОДЯЩИЕ</button><button class="btn red" id="museumClose">X</button></span>
+    </div>
+    <div id="museumBody"></div>
+  </div>
+</div>
+<div id="coinMenu">
+  <div id="cmTitle"></div>
+  <div id="cmInfo"></div>
+  <button class="btn green" id="cmSell">ПРОДАТЬ</button>
+  <button class="btn blue" id="cmMuseum">В МУЗЕЙ</button>
+  <button class="btn" id="cmClose">ЗАКРЫТЬ</button>
+</div>
+<div id="toast"></div>
+<div id="hint">КИСТЬ — только обычная грязь · ШАБЕР — только он снимает ржавчину и камень (долго не три одно место — будут царапины) · ПОЛИРОЛЬ — блеск +30% · РУКА — таскать, тап по монете — меню · бросьте монету в «СКУПЩИК»</div>
+<div id="loading">ЗАГРУЗКА...</div>
+<div id="pauseOv">ПАУЗА</div>
+<script>
+'use strict';
+/* =====================================================================
+   КОНСТАНТЫ И ДАННЫЕ
+   ===================================================================== */
+const GRID = 48;          // разрешение слоёв грязи/тусклости на монету
+const SPR  = 288;         // разрешение спрайта монеты
+const BRUSH_BASE  = 0.03; // сила мазка (очистка стала дольше)
+const POLISH_BASE = 0.06; // сила полировки
+const DONE_AT     = 0.95; // автозавершение очистки
+const CLEAN_CELL  = 0.15; // ячейка чистая, если толщина ниже
+const MUSEUM_AT   = 0.80; // с какой чистоты монету можно сдать в музей
+const REVEAL_AT   = 0.80; // с какой чистоты видно, что за монета
+const POLISH_AT   = 0.90; // доля отполированных ячеек = «блеск»
+const CAP_BASE = 12, CAP_STEP = 6;
+const MAX_R = 120;
+const ORDER_TIME = 180;   // секунд на заказ
+const AD_COOLDOWN = 90;
+const SAVE_KEY = 'coinRestorerSave_v2';
+const ROMAN = ['I','II','III','IV'];
+// 4 эпохи × 4 монеты = 16. Файлы: coin_copper1..4, coin_silver1..4, coin_gold1..4, coin_ancient1..4
+const TIERS = [
+  { name:'Медная',     rarity:'Обычная',     color:'#e0864a', sell:18,  inc:0.12, bag:60,   file:'coin_copper',
+    coins:['Медный грош','Медная деньга','Медная полушка','Медный пятак'] },
+  { name:'Серебряная', rarity:'Редкая',      color:'#c4d0dc', sell:70,  inc:0.45, bag:200,  file:'coin_silver',
+    coins:['Серебряный гривенник','Серебряный полтинник','Серебряный рубль','Серебряный талер'] },
+  { name:'Золотая',    rarity:'Ценная',      color:'#ffd23c', sell:240, inc:1.6,  bag:680,  file:'coin_gold',
+    coins:['Золотой дукат','Золотой флорин','Золотой соверен','Золотой червонец'] },
+  { name:'Античная',   rarity:'Легендарная', color:'#d6a4ff', sell:900, inc:6,    bag:2400, file:'coin_ancient',
+    coins:['Греческая драхма','Римский денарий','Персидский дарик','Египетский статер'] },
+];
+const VAR_SELL = [1,1.3,1.7,2.4];     // множитель цены по виду монеты в эпохе
+const VAR_INC  = [1,1.25,1.6,2.2];    // множитель дохода музея
+const VAR_ODDS = [40,30,20,10];       // шансы видов
+const SINGLE = { name:'Грязная монета', price:25, odds:[68,23,7.5,1.5] };
+const BAG_KINDS = {
+  rare:  { name:'Редкий мешок',   tOdds:[10,35,38,17], vOdds:[22,30,30,18], count:[3,3], desc:'3 монеты, высокий шанс на редкие' },
+  bonus: { name:'Бонусный мешок', tOdds:[40,33,21,6],  vOdds:[36,30,22,12], count:[2,3], desc:'2–3 монеты в подарок' },
+};
+// Виды загрязнения: 0 — грязь, 1 — ржавчина, 2 — камень.
+// Кисть НЕ берёт ржавчину и камень вообще — только шабер.
+const KIND_BR = [1, 0, 0];
+const KIND_SC = [0.8, 2.4, 3.0];
+const SCR_WEAR = 0.003;    // износ чистого металла за один штамп шабера (царапины — только при очень долгом трении)
+const SCR_VISIBLE = 0.35;  // с какого износа начинают появляться царапины
+const TOOLS = {
+  brush:  { r:l=>24+6*l,  pow:l=>1+0.30*l, key:'brush' },
+  scraper:{ r:l=>16+3*l,  pow:l=>1+0.35*l, key:'scr'   },
+  polish: { r:l=>34+7*l,  pow:l=>1+0.30*l, key:'pol'   },
+};
+const capacityAt = l => CAP_BASE + CAP_STEP*l;
+const UPS = {
+  brush:{ name:'Щётка',   max:8, cost:l=>Math.round(50*Math.pow(1.75,l)),
+          info:l=>`Радиус ${TOOLS.brush.r(l)} · сила ×${TOOLS.brush.pow(l).toFixed(1)}` },
+  scr:  { name:'Шабер',   max:8, cost:l=>Math.round(80*Math.pow(1.75,l)),
+          info:l=>`Радиус ${TOOLS.scraper.r(l)} · сила ×${TOOLS.scraper.pow(l).toFixed(1)}` },
+  pol:  { name:'Полироль',max:8, cost:l=>Math.round(80*Math.pow(1.75,l)),
+          info:l=>`Радиус ${TOOLS.polish.r(l)} · сила ×${TOOLS.polish.pow(l).toFixed(1)}` },
+  cap:  { name:'Стол',    max:8, cost:l=>Math.round(70*Math.pow(1.7,l)),
+          info:l=>`Вместимость: ${capacityAt(l)} монет` },
+  appr: { name:'Лупа-оценщик', max:10, cost:l=>Math.round(90*Math.pow(1.9,l)),
+          info:l=>`Цена продажи: +${15*l}%` },
+};
+const DIRT_COLS = ['#5a3a1e','#7a4e28','#3e2814','#8d6034','#4a3018'];
+const S = { money:60, tool:'brush', up:{brush:0,scr:0,pol:0,cap:0,appr:0}, museum:{}, inv:{rare:0,bonus:0}, order:null };
+const toolLvl = t => S.up[TOOLS[t].key];
+const capacity = () => capacityAt(S.up.cap);
+/* ---- музей / эпохи ---- */
+const mkey = (t,v) => t+'_'+v;
+const eraCount = t => { let n=0; for(let v=0;v<4;v++) if(S.museum[mkey(t,v)]) n++; return n; };
+const eraDone = t => eraCount(t)===4;
+const unlockedEra = t => t===0 || eraDone(t-1);
+const museumCount = () => TIERS.reduce((a,_,t)=>a+eraCount(t),0);
+function incomePerSec(){
+  let s=0;
+  for(let t=0;t<4;t++) for(let v=0;v<4;v++) if(S.museum[mkey(t,v)]) s+=TIERS[t].inc*VAR_INC[v]*(eraDone(t)?2:1);
+  return s;
+}
+/* =====================================================================
+   УТИЛИТЫ
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const rand = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const fmtI = n => n>=10 ? n.toFixed(1) : n.toFixed(2);
+function mk(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+function rollIdx(odds){
+  const tot=odds.reduce((a,b)=>a+b,0); let r=Math.random()*tot;
+  for(let i=0;i<odds.length;i++){ r-=odds[i]; if(r<0) return i; } return 0;
+}
+function valueNoise(w,h,cx,cy){
+  const gw=Math.ceil(w/cx)+2, gh=Math.ceil(h/cy)+2;
+  const g=new Float32Array(gw*gh); for(let i=0;i<g.length;i++) g[i]=Math.random();
+  const out=new Float32Array(w*h);
+  for(let y=0;y<h;y++){
+    const fy=y/cy, iy=fy|0; let ty=fy-iy; ty=ty*ty*(3-2*ty);
+    for(let x=0;x<w;x++){
+      const fx=x/cx, ix=fx|0; let tx=fx-ix; tx=tx*tx*(3-2*tx);
+      const a=g[iy*gw+ix], b=g[iy*gw+ix+1], c=g[(iy+1)*gw+ix], d=g[(iy+1)*gw+ix+1];
+      out[y*w+x]=(a+(b-a)*tx)*(1-ty)+(c+(d-c)*tx)*ty;
+    }
+  }
+  return out;
+}
+/* =====================================================================
+   ЗВУК (Web Audio API, всё процедурно)
+   ===================================================================== */
+const Sfx = {
+  ctx:null, master:null, noiseBuf:null, scrubGain:null, scrubFilter:null,
+  muted:false, voices:0, scrubHold:0, scrubLevel:0, scrubType:'brush',
+  init(){
+    if(this.ctx){ if(this.ctx.state==='suspended' && !pauseReasons.size) this.ctx.resume(); return; }
+    try{
+      const AC = window.AudioContext||window.webkitAudioContext;
+      const ctx = this.ctx = new AC();
+      const comp = ctx.createDynamicsCompressor();
+      this.master = ctx.createGain(); this.master.gain.value = this.muted?0:0.65;
+      this.master.connect(comp); comp.connect(ctx.destination);
+      const len = ctx.sampleRate*2, buf = ctx.createBuffer(1,len,ctx.sampleRate), d = buf.getChannelData(0);
+      for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+      this.noiseBuf = buf;
+      const src = ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+      this.scrubFilter = ctx.createBiquadFilter(); this.scrubFilter.type='bandpass'; this.scrubFilter.frequency.value=2800; this.scrubFilter.Q.value=0.9;
+      this.scrubGain = ctx.createGain(); this.scrubGain.gain.value=0;
+      src.connect(this.scrubFilter); this.scrubFilter.connect(this.scrubGain); this.scrubGain.connect(this.master);
+      src.start();
+    }catch(e){ this.ctx=null; }
+  },
+  suspend(){ try{ if(this.ctx && this.ctx.state==='running') this.ctx.suspend(); }catch(e){} },
+  resume(){ try{ if(this.ctx && this.ctx.state==='suspended') this.ctx.resume(); }catch(e){} },
+  setMuted(m){ this.muted=m; if(this.master) this.master.gain.value = m?0:0.65; },
+  ping(freq, vol=0.1, dur=0.5, delay=0, bright=1){
+    if(!this.ctx||this.muted||this.voices>26) return;
+    const ctx=this.ctx, t=ctx.currentTime+delay;
+    const parts=[[1,1],[2.76,.45*bright],[5.4,.22*bright],[8.93,.1*bright]];
+    this.voices++; setTimeout(()=>this.voices--, (dur+delay)*1000+80);
+    parts.forEach(([m,a],i)=>{
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='sine'; o.frequency.value=freq*m*(1+(Math.random()-.5)*0.004);
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(vol*a,t+0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+dur/(1+i*0.7));
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t+dur+0.05);
+    });
+  },
+  noise(dur, freq, vol, delay=0, type='highpass'){
+    if(!this.ctx||this.muted) return;
+    const ctx=this.ctx, t=ctx.currentTime+delay;
+    const s=ctx.createBufferSource(); s.buffer=this.noiseBuf;
+    const f=ctx.createBiquadFilter(); f.type=type; f.frequency.value=freq;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(this.master);
+    s.start(t, Math.random()*1.5, dur+0.05);
+  },
+  thump(f0,f1,vol,dur,delay=0){
+    if(!this.ctx||this.muted) return;
+    const ctx=this.ctx, t=ctx.currentTime+delay;
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type='triangle'; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t+dur+0.02);
+  },
+  clink(strength, tier=0){
+    const f = 1100 + strength*1500 + rand(0,260) + tier*90;
+    this.ping(f, 0.03+0.13*strength, 0.22+0.35*strength, 0, 0.6+strength*0.6);
+  },
+  wall(strength){ this.noise(0.05,500,0.05*strength,0,'lowpass'); this.ping(700+strength*500,0.015*strength+0.01,0.12,0,0.3); },
+  spawn(){ this.ping(1500+rand(0,150),0.11,0.6); this.ping(2300,0.05,0.35,0.05); },
+  sell(amount){
+    this.noise(0.06,3500,0.18);
+    this.thump(180,70,0.18,0.12);
+    this.ping(1760,0.12,0.7,0.06); this.ping(2349,0.1,0.9,0.15);
+    const n = clamp(Math.round(2+Math.log10(amount+1)*1.6),3,8);
+    for(let i=0;i<n;i++) this.ping(rand(1800,3200),0.05,0.25,0.2+i*0.06+rand(0,0.03),0.7);
+  },
+  buy(){
+    this.thump(150,60,0.16,0.14); this.noise(0.05,2500,0.12);
+    this.ping(1318,0.09,0.5,0.05); this.ping(1760,0.08,0.6,0.13);
+    for(let i=0;i<3;i++) this.ping(rand(2000,3000),0.04,0.2,0.22+i*0.07,0.7);
+  },
+  upgrade(){ [523,659,784,1046].forEach((f,i)=>this.ping(f*2,0.08,0.5,i*0.09)); },
+  done(tier=0){
+    [1568,2093,2637].forEach((f,i)=>this.ping(f,0.08,0.7,i*0.08)); this.noise(0.25,4500,0.05,0.05);
+    if(tier>=2){ [3136,3951].forEach((f,i)=>this.ping(f,0.07,0.9,0.28+i*0.08)); }
+    if(tier>=3){ [2093,2637,3136,4186].forEach((f,i)=>this.ping(f,0.07,1.0,0.45+i*0.09)); }
+  },
+  reveal(){ this.ping(2000,0.07,0.5); this.ping(3000,0.05,0.4,0.07); },
+  shine(){ [2637,3136,3951].forEach((f,i)=>this.ping(f,0.06,0.7,i*0.06)); },
+  museum(){ [784,988,1175,1568,1976].forEach((f,i)=>this.ping(f,0.09,0.8,i*0.1)); this.noise(0.2,4000,0.04,0.2); },
+  orderDone(){ [1046,1318,1568,2093].forEach((f,i)=>this.ping(f,0.09,0.9,i*0.09)); this.sell(200); },
+  error(){ this.thump(200,100,0.14,0.18); this.thump(150,80,0.12,0.18,0.1); },
+  tick(){ this.ping(2400,0.035,0.08,0,0.2); },
+  scrub(level,type='brush'){ this.scrubHold=0.09; this.scrubLevel=Math.max(this.scrubLevel,level); this.scrubType=type; },
+  update(dt){
+    if(!this.ctx) return;
+    this.scrubHold-=dt;
+    const target = this.scrubHold>0 && !this.muted ? clamp(this.scrubLevel,0.02,0.16) : 0;
+    const t=this.ctx.currentTime;
+    this.scrubGain.gain.setTargetAtTime(target,t,0.03);
+    if(this.scrubHold>0){
+      const ty=this.scrubType;
+      const base = ty==='scraper'?900 : ty==='polish'?4200 : 2200;
+      const span = ty==='scraper'?4500 : ty==='polish'?3000 : 9000;
+      this.scrubFilter.frequency.setTargetAtTime(base+this.scrubLevel*span+rand(-300,300),t,0.03);
+    }
+    if(this.scrubHold<=0) this.scrubLevel=0;
+  }
+};
+/* =====================================================================
+   АССЕТЫ
+   Монеты: coin_copper1..4, coin_silver1..4, coin_gold1..4, coin_ancient1..4
+   Текстуры: dirt (грязь), rust (ржавчина), stone (камень), workbench (стол)
+   ===================================================================== */
+const Assets = { wood:null, woodProc:null, tex:[null,null,null], texProc:[null,null,null],
+  sprites:[[],[],[],[]], fromImages:false };
+function loadImg(src){
+  return new Promise(res=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; });
+}
+async function loadAnyOf(bases){
+  for(const b of bases) for(const ext of ['png','webp','jpg','jpeg']){
+    const img = await loadImg(b+'.'+ext);
+    if(img) return img;
+  }
+  return null;
+}
+function removeBg(d,W,H){
+  const isBg = p => { const i=p*4; if(d[i+3]<16) return true; const r=d[i],g=d[i+1],b=d[i+2]; return r>222&&g>222&&b>222&&Math.max(r,g,b)-Math.min(r,g,b)<34; };
+  const vis=new Uint8Array(W*H), stack=new Int32Array(W*H); let sp=0;
+  const push=p=>{ if(!vis[p]&&isBg(p)){ vis[p]=1; stack[sp++]=p; } };
+  for(let x=0;x<W;x++){ push(x); push((H-1)*W+x); }
+  for(let y=0;y<H;y++){ push(y*W); push(y*W+W-1); }
+  while(sp){
+    const p=stack[--sp]; d[p*4+3]=0;
+    const x=p%W, y=(p/W)|0;
+    if(x>0)push(p-1); if(x<W-1)push(p+1); if(y>0)push(p-W); if(y<H-1)push(p+W);
+  }
+}
+function opaqueBounds(d,W,H){
+  const col=new Uint32Array(W), row=new Uint32Array(H);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(d[(y*W+x)*4+3]>=16){ col[x]++; row[y]++; }
+  let x0=0,x1=W-1,y0=0,y1=H-1;
+  while(x0<W && col[x0]<=2) x0++;
+  while(x1>=0 && col[x1]<=2) x1--;
+  while(y0<H && row[y0]<=2) y0++;
+  while(y1>=0 && row[y1]<=2) y1--;
+  if(x1<=x0||y1<=y0) return null;
+  return {x0,x1,y0,y1};
+}
+function cropCoin(cv,b){
+  const w=b.x1-b.x0+1, h=b.y1-b.y0+1, dia=Math.min(w,h);
+  const cx=(b.x0+b.x1)/2, cy=(b.y0+b.y1)/2;
+  const out=mk(SPR,SPR), o=out.getContext('2d');
+  o.imageSmoothingEnabled=true; o.imageSmoothingQuality='high';
+  o.drawImage(cv,cx-dia/2,cy-dia/2,dia,dia,0,0,SPR,SPR);
+  o.globalCompositeOperation='destination-in';
+  o.beginPath(); o.arc(SPR/2,SPR/2,SPR/2*0.995,0,Math.PI*2); o.fill();
+  return out;
+}
+function processCoinImg(img){
+  const W=img.naturalWidth, H=img.naturalHeight;
+  const cv=mk(W,H), x=cv.getContext('2d',{willReadFrequently:true});
+  x.drawImage(img,0,0);
+  let box=null;
+  try{
+    const id=x.getImageData(0,0,W,H);
+    removeBg(id.data,W,H); x.putImageData(id,0,0);
+    box=opaqueBounds(id.data,W,H);
+  }catch(e){ box=null; }
+  if(!box) box={x0:0,x1:W-1,y0:0,y1:H-1};
+  return cropCoin(cv,box);
+}
+/* --- процедурные запасные ассеты --- */
+function procWood(){
+  const w=320,h=180,c=mk(w,h),x=c.getContext('2d');
+  const n=valueNoise(w,h,70,3), n2=valueNoise(w,h,18,2), n3=valueNoise(w,h,9,9);
+  const plankH=36, bases=[[74,44,24],[66,38,20],[80,48,26],[70,41,22],[76,45,24]];
+  for(let y=0;y<h;y++){
+    const pi=Math.min(4,(y/plankH)|0), b=bases[pi];
+    for(let xx=0;xx<w;xx++){
+      const i=y*w+xx; let k=0.7+n[i]*0.5+(n2[i]-.5)*0.25-(n3[i]>.72?0.25:0);
+      k=Math.round(k*7)/7;
+      if(y%plankH===0) k=0.25;
+      x.fillStyle=`rgb(${b[0]*k|0},${b[1]*k|0},${b[2]*k|0})`; x.fillRect(xx,y,1,1);
+    }
+  }
+  return c;
+}
+function procTex(pal){
+  const s=96,c=mk(s,s),x=c.getContext('2d');
+  const n=valueNoise(s,s,8,8), n2=valueNoise(s,s,3,3);
+  for(let y=0;y<s;y++) for(let xx=0;xx<s;xx++){
+    const v=n[y*s+xx]*0.7+n2[y*s+xx]*0.3, idx=Math.min(pal.length-1,(v*pal.length)|0);
+    x.fillStyle=pal[idx]; x.fillRect(xx,y,1,1);
+  }
+  return c;
+}
+function procCoin(tier,variant){
+  const P=[
+    {o:'#2a140a',rim:'#a5522a',face:'#c8703a',hi:'#e8a05a',mark:'#8c4220'},
+    {o:'#1c2128',rim:'#8d98a3',face:'#aab4bd',hi:'#d8e0e6',mark:'#6d7882'},
+    {o:'#4a2c00',rim:'#e0a800',face:'#ffc929',hi:'#fff0a0',mark:'#b87d00'},
+    {o:'#2a2414',rim:'#8c7b52',face:'#a8956a',hi:'#cbbd90',mark:'#6e5f3c'}][tier];
+  const n=48,c=mk(n,n),x=c.getContext('2d'),m=(n-1)/2;
+  for(let y=0;y<n;y++) for(let xx=0;xx<n;xx++){
+    const d=Math.hypot(xx-m,y-m); if(d>23.5) continue;
+    let col = d>22?P.o : d>19?P.rim : P.face;
+    if(d<=19 && (xx+y<m*1.1) && d>14) col=P.hi;
+    if(Math.random()<0.06) col=P.hi;
+    x.fillStyle=col; x.fillRect(xx,y,1,1);
+  }
+  x.fillStyle=P.mark;
+  if(variant===0){ for(let a=0;a<6.28;a+=0.28) x.fillRect(Math.round(m+Math.cos(a)*12),Math.round(m+Math.sin(a)*12),2,2); }
+  if(variant===1){ for(let i=-10;i<=10;i++){ x.fillRect(Math.round(m+i),Math.round(m),1,2); x.fillRect(Math.round(m),Math.round(m+i),2,1); x.fillRect(Math.round(m+i*.7),Math.round(m+i*.7),2,1); } }
+  if(variant===2){ for(let i=0;i<=10;i++){ const w=10-i; x.fillRect(Math.round(m-w),Math.round(m-10+i),w*2+1,1); x.fillRect(Math.round(m-w),Math.round(m+10-i),w*2+1,1); } x.fillStyle=P.hi; x.fillRect(Math.round(m-2),Math.round(m-6),4,12); }
+  if(variant===3){ for(let a=0;a<6.28;a+=0.2){ const r=16; x.fillRect(Math.round(m+Math.cos(a)*r),Math.round(m+Math.sin(a)*r),2,2); } for(let a=0;a<12;a+=0.3){ const r=a; x.fillRect(Math.round(m+Math.cos(a)*r*0.9),Math.round(m+Math.sin(a)*r*0.9),2,2); } }
+  const out=mk(SPR,SPR), o=out.getContext('2d'); o.imageSmoothingEnabled=false; o.drawImage(c,0,0,SPR,SPR);
+  return out;
+}
+async function loadAssets(){
+  const coinJobs=[];
+  TIERS.forEach(T=>{ for(let v=0;v<4;v++){ const b=[T.file+(v+1)]; if(v===0) b.push(T.file); coinJobs.push(loadAnyOf(b)); } });
+  const [wood,dirt,rust,stone,...coinImgs] = await Promise.all([
+    loadAnyOf(['workbench']), loadAnyOf(['dirt','mud','soil']), loadAnyOf(['rust','corrosion']), loadAnyOf(['stone','rock']), ...coinJobs
+  ]);
+  Assets.wood = wood; if(!wood) Assets.woodProc = procWood();
+  Assets.tex = [dirt,rust,stone];
+  Assets.texProc = [
+    procTex(['#2a1a0e','#3e2814','#5a3a1e','#7a4e28','#8d6034']),
+    procTex(['#3a1a0a','#5c2a10','#8a3d14','#b35a1f','#6b2f12']),
+    procTex(['#4a4a48','#66645f','#7d7a72','#9a968a','#5a5852']),
+  ];
+  const missCoins=[];
+  TIERS.forEach((T,t)=>{
+    for(let v=0;v<4;v++){
+      const img=coinImgs[t*4+v]; let spr=null;
+      if(img){ try{ spr=processCoinImg(img); Assets.fromImages=true; }catch(e){ spr=null; } }
+      if(!spr){ spr=procCoin(t,v); missCoins.push(T.file+(v+1)); }
+      Assets.sprites[t][v]=spr;
+    }
+  });
+  const miss=[];
+  if(!wood) miss.push('workbench');
+  if(!dirt) miss.push('dirt'); if(!rust) miss.push('rust'); if(!stone) miss.push('stone');
+  if(missCoins.length){
+    console.warn('[АССЕТЫ] нет файлов монет: '+missCoins.join(', '));
+    miss.push('монет: '+missCoins.length+' из 16 (см. консоль)');
+  }
+  if(miss.length){
+    const msg='Не найдены файлы (запасные спрайты): '+miss.join(', ');
+    console.warn('[АССЕТЫ] '+msg);
+    setTimeout(()=>toast(msg,'bad'),900);
+  }
+  if(location.protocol==='file:') console.warn('[АССЕТЫ] file:// — браузер может блокировать чтение пикселей canvas; лучше запустить через локальный сервер');
+}
+/* =====================================================================
+   СОСТОЯНИЕ ИГРЫ
+   ===================================================================== */
+const canvas=$('game'), ctx=canvas.getContext('2d');
+let W=innerWidth, H=innerHeight, hudH=56;
+const coins=[], particles=[], floaters=[];
+let drag=null, cleaning=false, lastBrush=null;
+let hovered=null, clock=0, nextId=1, giftTimer=0, uiTimer=0, saveTimer=0, pendingSpawns=0, menuCoin=null;
+let incAcc=0, incomeDirty=false, adCd=0, shownHardHint=false, shownScrHint=false, hardHit=false, scratchHit=false;
+const mouse={x:-999,y:-999,inside:false};
+const ptr={id:null,x:0,y:0,t:0,moved:false,tap:null};
+const pauseReasons=new Set();
+let COIN_R=MAX_R;
+let Z={x:12,y:0,w:300,h:200};
+const inZone=(x,y)=>x>Z.x&&x<Z.x+Z.w&&y>Z.y&&y<Z.y+Z.h;
+function applyLayout(){
+  const availH=Math.max(200,H-hudH), area=W*availH;
+  COIN_R=clamp(Math.sqrt(area*0.36/(capacity()*Math.PI)),34,MAX_R);
+  const d=COIN_R*2;
+  Z.w=Math.round(Math.min(W*0.46,Math.max(230,d*1.5+24)));
+  Z.h=Math.round(Math.min(availH*0.55,Math.max(130,d*1.2+44)));
+  Z.x=12; Z.y=H-Z.h-12;
+  coins.forEach(c=>{ c.r=COIN_R; c.m=COIN_R*COIN_R; c.x=clamp(c.x,c.r,W-c.r); c.y=clamp(c.y,hudH+c.r,H-c.r); });
+}
+function overlapsZone(x,y,r){
+  const px=clamp(x,Z.x-8,Z.x+Z.w+8), py=clamp(y,Z.y-8,Z.y+Z.h+8);
+  return Math.hypot(x-px,y-py)<r;
+}
+/* --------- грязь: 3 вида (грязь / ржавчина / камень), полностью закрывает монету --------- */
+function texCanvas(kind){
+  const G=GRID, cv=mk(G,G), x=cv.getContext('2d');
+  x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
+  x.fillStyle=['#4a3018','#6a2f12','#5d5b55'][kind]; x.fillRect(0,0,G,G);
+  const img=Assets.tex[kind];
+  if(img){
+    const iw=img.naturalWidth, ih=img.naturalHeight, sw=Math.min(iw,ih)*rand(0.22,0.34);
+    x.drawImage(img, rand(0,Math.max(0,iw-sw)), rand(0,Math.max(0,ih-sw)), sw, sw, 0,0,G,G);
+  } else {
+    x.drawImage(Assets.texProc[kind], (Math.random()*30)|0, (Math.random()*30)|0, 64,64, 0,0,G,G);
+  }
+  if(kind===0){ x.globalCompositeOperation='source-atop'; x.fillStyle='rgba(40,22,8,0.16)'; x.fillRect(0,0,G,G); }
+  return cv;
+}
+function makeDirt(){
+  const G=GRID, m=(G-1)/2;
+  const n1=valueNoise(G,G,9,9), n2=valueNoise(G,G,7,7);
+  const kind=new Uint8Array(G*G), dirty=new Uint8Array(G*G), core=new Uint8Array(G*G), thick=new Float32Array(G*G);
+  const coreV1=[], coreV2=[]; let count=0, coreCount=0;
+  for(let y=0;y<G;y++) for(let x=0;x<G;x++){
+    const d=Math.hypot(x-m,y-m), i=y*G+x;
+    if(d<=G/2+0.8){ dirty[i]=1; thick[i]=1; count++; }
+    if(d<=G/2-0.3){ core[i]=1; coreCount++; coreV1.push(n1[i]); coreV2.push(n2[i]); }
+  }
+  const rustFrac=rand(0.05,0.30), stoneFrac=Math.random()<0.55?rand(0.05,0.22):0;
+  coreV1.sort((a,b)=>a-b); coreV2.sort((a,b)=>a-b);
+  const rustThr=coreV1[Math.floor((1-rustFrac)*(coreV1.length-1))];
+  const stoneThr=coreV2[Math.floor((1-stoneFrac)*(coreV2.length-1))];
+  const masks=[mk(G,G),mk(G,G),mk(G,G)], mx=masks.map(c=>{ const g=c.getContext('2d'); g.fillStyle='#fff'; return g; });
+  const kc=[0,0,0];
+  for(let i=0;i<G*G;i++){
+    if(!dirty[i]) continue;
+    const k = (stoneFrac>0 && n2[i]>=stoneThr) ? 2 : (n1[i]>=rustThr ? 1 : 0);
+    kind[i]=k; kc[k]++; mx[k].fillRect(i%G,(i/G)|0,1,1);
+  }
+  const cv=mk(G,G), x=cv.getContext('2d');
+  for(let k=0;k<3;k++){
+    if(!kc[k]) continue;
+    const tex=texCanvas(k), tx=tex.getContext('2d');
+    tx.globalCompositeOperation='destination-in'; tx.drawImage(masks[k],0,0);
+    x.drawImage(tex,0,0);
+  }
+  x.globalCompositeOperation='destination-out'; x.fillStyle='#000';
+  return {cv, x, thick, dirty, kind, core, count, coreCount};
+}
+// «тусклый» налёт на чистой монете — снимается только полиролью
+let dullTpl=null;
+function getDullTpl(){
+  if(dullTpl) return dullTpl;
+  const G=GRID, c=mk(G,G), x=c.getContext('2d'), n=valueNoise(G,G,5,5), n2=valueNoise(G,G,2,2);
+  for(let y=0;y<G;y++) for(let xx=0;xx<G;xx++){
+    const v=n[y*G+xx]*0.6+n2[y*G+xx]*0.4, a=0.42+v*0.22;
+    x.fillStyle=v>0.62?`rgba(100,88,72,${a})`:`rgba(66,56,44,${a})`; x.fillRect(xx,y,1,1);
+  }
+  return dullTpl=c;
+}
+function makeDull(core){
+  const G=GRID, cv=mk(G,G), x=cv.getContext('2d');
+  x.save(); if(Math.random()<0.5){ x.translate(G,0); x.scale(-1,1); }
+  x.drawImage(getDullTpl(),0,0); x.restore();
+  x.globalCompositeOperation='destination-out'; x.fillStyle='#000';
+  const dull=new Float32Array(G*G); for(let i=0;i<G*G;i++) if(core[i]) dull[i]=1;
+  return {cv,x,dull};
+}
+/* --------- монеты --------- */
+const freeSlots = () => capacity()-coins.length-pendingSpawns;
+function spawnCoin(tier, variant, o={}){
+  if(variant===undefined||variant===null) variant=rollIdx(VAR_ODDS);
+  const r=COIN_R;
+  let px=o.x, py=o.y;
+  if(px===undefined){
+    for(let k=0;k<60;k++){
+      const x=rand(r+24,W-r-24), y=rand(hudH+r+24,H-r-24);
+      px=x; py=y;
+      if(overlapsZone(x,y,r)) continue;
+      if(coins.every(c=>Math.hypot(c.x-x,c.y-y)>c.r+r+8)) break;
+    }
+  }
+  const d=makeDirt(), dl=makeDull(d.core);
+  const c={
+    id:nextId++, tier, variant, sprite:Assets.sprites[tier][variant], r, m:r*r,
+    x:px, y:py, vx:rand(-60,60), vy:rand(-60,60), angle:rand(0,6.28), av:rand(-1,1),
+    dirt:d.cv, dctx:d.x, thick:d.thick, dirty:d.dirty, kind:d.kind, core:d.core, coreCount:d.coreCount,
+    dirtyCount:d.count, cleanFlag:new Uint8Array(GRID*GRID), cleanCount:0,
+    dullCv:dl.cv, dgx:dl.x, dull:dl.dull, polFlag:new Uint8Array(GRID*GRID), polCount:0, polished:false, dullFade:1,
+    scr:new Float32Array(GRID*GRID), scrCount:0, scrCv:null, sgx:null, hasScr:false,
+    progress:0, done:false, revealed:false, dirtFade:1, frozen:false, drop:0.32, pop:0,
+    cond:o.cond||rand(0.85,1.15), snd:0
+  };
+  if(o.done) instantClean(c,o.pol||0);
+  coins.push(c); return c;
+}
+function instantClean(c,pol){
+  for(let i=0;i<GRID*GRID;i++) if(c.dirty[i]){ c.thick[i]=0; c.cleanFlag[i]=1; }
+  c.cleanCount=c.dirtyCount; c.dctx.clearRect(0,0,GRID,GRID);
+  c.progress=1; c.done=true; c.revealed=true; c.dirtFade=0;
+  if(pol>=POLISH_AT){ c.polished=true; c.polCount=c.coreCount; c.dull.fill(0); c.dullFade=0; }
+}
+const known = c => c.revealed || c.done;
+function polishProg(c){ return clamp(c.polCount/Math.max(1,c.coreCount)/POLISH_AT,0,1); }
+function scratchFrac(c){ return c.scrCount/Math.max(1,c.coreCount); }
+function coinValue(c){
+  const T=TIERS[c.tier];
+  const base=T.sell*VAR_SELL[c.variant]*c.cond*(1+0.15*S.up.appr);
+  const clean=c.done?1:0.25+0.75*Math.pow(c.progress,1.5);
+  const pol=1+0.3*(c.polished?1:polishProg(c));
+  const scr=1-Math.min(0.6,scratchFrac(c)*0.9);
+  return Math.max(1,Math.round(base*clean*pol*scr));
+}
+const canDonate = c => !c.drop && c.progress>=MUSEUM_AT && !S.museum[mkey(c.tier,c.variant)];
+function spriteAlpha(spr){
+  if(spr.__alpha) return spr.__alpha;
+  let a=null;
+  try{
+    const id=spr.getContext('2d').getImageData(0,0,SPR,SPR);
+    a=new Uint8Array(SPR*SPR); let n=0;
+    for(let i=0;i<a.length;i++){ a[i]=id.data[i*4+3]; if(a[i]>=16)n++; }
+    if(n<SPR*SPR*0.01) a=null;
+  }catch(e){ a=null; }
+  if(!a){ a=new Uint8Array(SPR*SPR); a.fill(255); }
+  spr.__alpha=a; return a;
+}
+function coinAtPoint(c,x,y){
+  const dx=x-c.x, dy=y-c.y, ca=Math.cos(c.angle), sa=Math.sin(c.angle);
+  const lx=dx*ca+dy*sa, ly=-dx*sa+dy*ca;
+  const px=Math.floor((lx/(2*c.r)+0.5)*SPR), py=Math.floor((ly/(2*c.r)+0.5)*SPR);
+  if(px<0||py<0||px>=SPR||py>=SPR) return false;
+  return spriteAlpha(c.sprite)[py*SPR+px]>=16;
+}
+function pickCoin(x,y,pad=0){
+  for(let i=coins.length-1;i>=0;i--){
+    const c=coins[i];
+    if(Math.hypot(x-c.x,y-c.y)<=c.r+pad && coinAtPoint(c,x,y)) return c;
+  }
+  return null;
+}
+function cellToWorld(c,cx,cy){
+  const lx=((cx+.5)/GRID-.5)*2*c.r, ly=((cy+.5)/GRID-.5)*2*c.r;
+  const co=Math.cos(c.angle), si=Math.sin(c.angle);
+  return {x:c.x+lx*co-ly*si, y:c.y+lx*si+ly*co};
+}
+/* --------- частицы и текст --------- */
+function burst(x,y,n,o={}){
+  const cols=o.cols||['#ffd23c'];
+  for(let i=0;i<n&&particles.length<700;i++){
+    const a=rand(0,6.283), s=rand(o.spdMin??30,o.spd??120);
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-(o.up||0),life:rand(.4,1)*(o.life||0.8),max:o.life||0.8,
+      col:cols[(Math.random()*cols.length)|0], size:o.size||3, grav:o.grav??0});
+  }
+}
+function floatText(x,y,text,color='#ffd23c'){ floaters.push({x,y,text,color,life:1.3,max:1.3}); }
+function toast(msg,kind=''){
+  const el=document.createElement('div'); el.className='toast '+kind; el.textContent=msg;
+  $('toast').appendChild(el); setTimeout(()=>el.remove(),2800);
+  while($('toast').children.length>3) $('toast').firstChild.remove();
+}
+/* =====================================================================
+   ИНСТРУМЕНТЫ: кисть / шабер / полироль
+   ===================================================================== */
+function scratchLine(c,x,y){
+  if(!c.scrCv){ c.scrCv=mk(96,96); c.sgx=c.scrCv.getContext('2d'); }
+  const g=c.sgx, px=(x+.5)*2, py=(y+.5)*2, a=rand(0,6.283), len=rand(4,12);
+  g.lineWidth=1.2;
+  g.strokeStyle='rgba(20,10,0,.6)'; g.beginPath(); g.moveTo(px,py); g.lineTo(px+Math.cos(a)*len,py+Math.sin(a)*len); g.stroke();
+  g.strokeStyle='rgba(255,255,255,.55)'; g.beginPath(); g.moveTo(px+1,py+1); g.lineTo(px+1+Math.cos(a)*len,py+1+Math.sin(a)*len); g.stroke();
+  c.hasScr=true;
+}
+function stampCoin(c, tool, wx, wy, radius, power){
+  const dx=wx-c.x, dy=wy-c.y, ca=Math.cos(c.angle), sa=Math.sin(c.angle);
+  const lx=dx*ca+dy*sa, ly=-dx*sa+dy*ca;
+  const k=GRID/(2*c.r), gx=lx*k+GRID/2, gy=ly*k+GRID/2, gr=radius*k;
+  let removed=0, dirtRemoved=0, scratched=false;
+  const x0=Math.max(0,Math.floor(gx-gr)), x1=Math.min(GRID-1,Math.ceil(gx+gr));
+  const y0=Math.max(0,Math.floor(gy-gr)), y1=Math.min(GRID-1,Math.ceil(gy+gr));
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const i=y*GRID+x;
+    const d=Math.hypot(x+.5-gx,y+.5-gy); if(d>gr) continue;
+    const f=d<gr*0.65?1:0.55;
+    if(tool==='polish'){
+      if(!c.core[i]) continue;
+      if(c.dirty[i] && c.thick[i]>=CLEAN_CELL) continue;   // под грязью полировать нельзя
+      const t=c.dull[i]; if(t<0.02) continue;
+      const kk=Math.min(0.8,POLISH_BASE*power*f);
+      c.dull[i]=t*(1-kk); removed+=t*kk;
+      c.dgx.globalAlpha=kk; c.dgx.fillRect(x,y,1,1);
+      if(!c.polFlag[i] && c.dull[i]<0.2){ c.polFlag[i]=1; c.polCount++; }
+      continue;
+    }
+    const t=c.thick[i];
+    if(c.dirty[i] && t>=0.01){
+      const kind=c.kind[i];
+      if(tool==='brush' && kind>0) hardHit=true;
+      const hard = tool==='brush' ? KIND_BR[kind] : KIND_SC[kind];
+      if(hard<=0) continue;   // кисть вообще не берёт ржавчину и камень
+      const kk=Math.min(0.85,BRUSH_BASE*power*f*hard);
+      c.thick[i]=t*(1-kk); removed+=t*kk; dirtRemoved+=t*kk;
+      c.dctx.globalAlpha=kk; c.dctx.fillRect(x,y,1,1);
+      if(!c.cleanFlag[i] && c.thick[i]<CLEAN_CELL){ c.cleanFlag[i]=1; c.cleanCount++; }
+    } else if(tool==='scraper' && c.core[i]){
+      // шабер по чистому металлу: износ копится очень медленно,
+      // царапины видны только при очень долгом трении об одно место
+      const s=c.scr[i]; if(s>=1) continue;
+      const ns=Math.min(1,s+SCR_WEAR*f); c.scr[i]=ns; removed+=0.02;
+      if(ns>=SCR_VISIBLE){
+        scratched=true;
+        if(s<0.5 && ns>=0.5) c.scrCount++;
+        if(Math.random()<0.25) scratchLine(c,x,y);
+      }
+    }
+  }
+  c.dctx.globalAlpha=1; c.dgx.globalAlpha=1;
+  if(scratched) scratchHit=true;
+  if(removed>0){
+    if(tool==='polish'){
+      if(Math.random()<0.25) burst(wx+rand(-8,8),wy+rand(-8,8),1,{cols:['#ffffff','#bfefff'],spd:40,spdMin:10,life:0.4,size:3,grav:0});
+      if(!c.polished && c.polCount/Math.max(1,c.coreCount)>=POLISH_AT) finishPolish(c);
+    } else if(dirtRemoved>0){
+      if(!c.done) c.progress=c.cleanCount/Math.max(1,c.dirtyCount);
+      if(Math.random()<0.35) burst(wx+rand(-6,6),wy+rand(-6,6),1,{cols:DIRT_COLS,spd:70,spdMin:15,life:0.5,size:3,grav:260});
+      if(!c.revealed && c.progress>=REVEAL_AT) revealCoin(c);
+      if(!c.done && c.progress>=DONE_AT) finishCoin(c);
+    }
+  }
+  return removed;
+}
+function toolStroke(x0,y0,x1,y1){
+  const tool=S.tool; if(!TOOLS[tool]) return;
+  const def=TOOLS[tool], l=toolLvl(tool), r=def.r(l), pw=def.pow(l);
+  const dist=Math.hypot(x1-x0,y1-y0); if(dist<0.5) return;
+  const step=Math.max(2,r*0.35), n=Math.max(1,Math.ceil(dist/step));
+  let total=0; hardHit=false; scratchHit=false;
+  for(let s=1;s<=n;s++){
+    const px=x0+(x1-x0)*s/n, py=y0+(y1-y0)*s/n;
+    for(const c of coins){
+      if(c.drop>0) continue;
+      if(tool==='brush' && c.done) continue;
+      if(tool==='polish' && c.polished) continue;
+      if(Math.hypot(px-c.x,py-c.y)>c.r+r) continue;
+      if(!c.frozen){ c.frozen=true; c.vx=c.vy=c.av=0; }
+      total+=stampCoin(c,tool,px,py,r,pw);
+    }
+  }
+  if(total>0) Sfx.scrub(clamp(dist/90,0.35,1)*(tool==='scraper'?0.15:0.13),tool);
+  if(hardHit && !shownHardHint){ shownHardHint=true; toast('Ржавчину и камень кисть не берёт — возьмите ШАБЕР','bad'); }
+  if(scratchHit && !shownScrHint){ shownScrHint=true; toast('Слишком долго трёте шабером чистый металл — появляются царапины, цена падает!','bad'); }
+}
+function revealCoin(c){
+  c.revealed=true; const T=TIERS[c.tier];
+  floatText(c.x,c.y-c.r-18,T.coins[c.variant]+'!',T.color);
+  burst(c.x,c.y,12,{cols:['#fff6b0',T.color],spd:110,spdMin:30,life:0.6,size:3});
+  Sfx.reveal();
+  if(canDonate(c)) setTimeout(()=>toast('Новая монета для музея! Тап «РУКОЙ» по монете → В МУЗЕЙ','good'),400);
+}
+function finishCoin(c){
+  const T=TIERS[c.tier];
+  c.done=true; c.progress=1; c.pop=0.12; c.revealed=true;
+  const G=GRID; let n=0;
+  for(let i=0;i<G*G;i++) if(c.dirty[i] && c.thick[i]>0.03 && n<90 && Math.random()<0.4){
+    const p=cellToWorld(c,i%G,(i/G)|0), a=Math.atan2(p.y-c.y,p.x-c.x), s=rand(30,110);
+    particles.push({x:p.x,y:p.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,life:rand(.5,1.1),max:1.1,
+      col:DIRT_COLS[(Math.random()*5)|0],size:4,grav:380}); n++;
+  }
+  for(let i=0;i<G*G;i++) if(c.dirty[i]){ c.thick[i]=0; if(!c.cleanFlag[i]){ c.cleanFlag[i]=1; c.cleanCount++; } }
+  burst(c.x,c.y,26+c.tier*14,{cols:['#fff6b0',T.color,'#ffffff'],spd:170+c.tier*30,spdMin:50,life:0.9,size:3,grav:0});
+  Sfx.done(c.tier);
+  floatText(c.x,c.y-c.r-18,'ГОТОВА! Нужна полировка','#7CFF6B');
+}
+function finishPolish(c){
+  c.polished=true;
+  burst(c.x,c.y,30,{cols:['#ffffff','#bfefff','#fff6b0'],spd:160,spdMin:40,life:0.9,size:3});
+  Sfx.shine(); floatText(c.x,c.y-c.r-18,'БЛЕСК! +30%','#9be7ff');
+}
+/* =====================================================================
+   ЭКОНОМИКА
+   ===================================================================== */
+function setMoney(v){
+  S.money=v; const el=$('balanceTxt'); el.textContent=fmt(v); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  syncShopButtons(); markDirty();
+}
+function sellCoin(c){
+  const v=coinValue(c), i=coins.indexOf(c); if(i<0) return;
+  coins.splice(i,1); if(drag&&drag.coin===c) drag=null; if(hovered===c) hovered=null; if(menuCoin===c) hideCoinMenu();
+  setMoney(S.money+v);
+  burst(c.x,c.y,22,{cols:['#ffd23c','#fff6b0','#ffb000'],spd:200,spdMin:60,life:0.8,size:3,grav:240,up:80});
+  floatText(c.x,c.y-c.r,'+$'+fmt(v), c.done?'#ffd23c':'#ffb07a');
+  Sfx.sell(v);
+  if(!c.done) toast('Продано недочищенной: штраф к цене','bad');
+  markDirty();
+}
+function trySellZone(c){
+  if(canDonate(c)){
+    toast('Такой монеты ещё нет в музее! Сдайте её в музей (РУКА → тап по монете)','bad'); Sfx.error();
+    c.x=Math.min(W-c.r,Z.x+Z.w+c.r+14); c.vx=160; c.vy=0; return;
+  }
+  sellCoin(c);
+}
+function sellAllClean(){
+  Sfx.init();
+  const all=coins.filter(c=>c.done&&c!==(drag&&drag.coin));
+  const list=all.filter(c=>!canDonate(c));
+  if(!list.length){
+    toast(all.length?'Очищенные монеты нужны музею — сдайте их туда':'Нет очищенных монет для продажи','bad'); Sfx.error(); return;
+  }
+  let sum=0;
+  list.forEach(c=>{ const v=coinValue(c); sum+=v; coins.splice(coins.indexOf(c),1); if(menuCoin===c) hideCoinMenu();
+    burst(c.x,c.y,14,{cols:['#ffd23c','#fff6b0'],spd:180,spdMin:50,life:0.7,size:3,grav:240,up:60}); });
+  hovered=null; setMoney(S.money+sum);
+  floatText(W/2,hudH+60,'+$'+fmt(sum)+' ('+list.length+' шт.)','#ffd23c');
+  Sfx.sell(sum); toast(`Продано ${list.length} монет за $${fmt(sum)}`+(all.length>list.length?` · ${all.length-list.length} оставлено для музея`:''),'good');
+}
+function dropCoins(tOdds,vOdds,n){
+  pendingSpawns+=n;
+  for(let k=0;k<n;k++){
+    const t=rollIdx(tOdds), v=rollIdx(vOdds);
+    setTimeout(()=>{ pendingSpawns--; spawnCoin(t,v); updateHud(); },k*220);
+  }
+}
+function buyRandomCoin(){
+  Sfx.init();
+  if(S.money<SINGLE.price){ toast('Не хватает денег','bad'); Sfx.error(); return; }
+  if(freeSlots()<1){ toast('Стол заполнен! Продайте монеты или расширьте стол','bad'); Sfx.error(); return; }
+  setMoney(S.money-SINGLE.price); Sfx.buy();
+  dropCoins(SINGLE.odds,VAR_ODDS,1);
+  toast('Выпала грязная монета. Очистите, чтобы узнать, какая!','good');
+}
+function buyEraBag(t){
+  Sfx.init(); const T=TIERS[t];
+  if(!unlockedEra(t)){ toast('Соберите предыдущую эпоху в музее','bad'); Sfx.error(); return; }
+  if(S.money<T.bag){ toast('Не хватает денег','bad'); Sfx.error(); return; }
+  if(freeSlots()<3){ toast('Нужно свободных мест на столе: 3','bad'); Sfx.error(); return; }
+  setMoney(S.money-T.bag); Sfx.buy();
+  const n=2+Math.round(Math.random());
+  const tOdds=[0,0,0,0]; tOdds[t]=1;
+  dropCoins(tOdds,VAR_ODDS,n);
+  toast(`Из мешка выпало монет: ${n}. Очистите их, чтобы узнать!`,'good');
+}
+function openInvBag(kind){
+  Sfx.init(); const B=BAG_KINDS[kind];
+  if(!S.inv[kind]) return;
+  if(freeSlots()<B.count[1]){ toast(`Нужно свободных мест на столе: ${B.count[1]}`,'bad'); Sfx.error(); return; }
+  S.inv[kind]--; Sfx.buy();
+  const n=B.count[0]+Math.round(Math.random()*(B.count[1]-B.count[0]));
+  dropCoins(B.tOdds,B.vOdds,n);
+  toast(`${B.name}: выпало монет — ${n}`,'good');
+  refreshShop(); markDirty();
+}
+function buyUpgrade(key){
+  Sfx.init(); const U=UPS[key], lvl=S.up[key];
+  if(lvl>=U.max) return;
+  const cost=U.cost(lvl);
+  if(S.money<cost){ toast('Не хватает денег','bad'); Sfx.error(); return; }
+  S.up[key]++; setMoney(S.money-cost); Sfx.upgrade(); toast(`${U.name}: уровень ${S.up[key]}`,'good');
+  if(key==='cap') applyLayout();
+  refreshShop(); updateHud();
+}
+/* =====================================================================
+   МУЗЕЙ
+   ===================================================================== */
+function donateCoin(c,silent){
+  if(!canDonate(c)) return false;
+  const i=coins.indexOf(c); if(i<0) return false;
+  const T=TIERS[c.tier], key=mkey(c.tier,c.variant);
+  coins.splice(i,1); if(drag&&drag.coin===c) drag=null; if(hovered===c) hovered=null; if(menuCoin===c) hideCoinMenu();
+  S.museum[key]=true;
+  burst(c.x,c.y,26,{cols:['#7ec8ff','#ffffff',T.color],spd:170,spdMin:50,life:0.9,size:3});
+  floatText(c.x,c.y-c.r,'В МУЗЕЕ!','#7ec8ff');
+  const inc=T.inc*VAR_INC[c.variant]*(eraDone(c.tier)?2:1);
+  if(!silent){ Sfx.museum(); toast(`${T.coins[c.variant]} — в музее! +$${fmtI(inc)}/с`,'good'); }
+  if(eraDone(c.tier)) eraComplete(c.tier);
+  incomeDirty=true; refreshShop(); renderMuseum(); updateHud(); markDirty();
+  return true;
+}
+function eraComplete(t){
+  const T=TIERS[t];
+  Sfx.museum(); setTimeout(()=>Sfx.done(3),400);
+  toast(`Эпоха «${T.name}» собрана! Доход этой эпохи ×2`+(t<3?` · В рынке открыт мешок: ${TIERS[t+1].name}`:''),'good');
+  floatText(W/2,hudH+90,'ЭПОХА СОБРАНА!','#7ec8ff');
+  if(t===3) setTimeout(()=>toast('Вы собрали весь музей!','good'),800);
+}
+function donateAllEligible(){
+  Sfx.init();
+  const best={};
+  coins.forEach(c=>{ if(canDonate(c)){ const k=mkey(c.tier,c.variant); if(!best[k]||c.progress>best[k].progress) best[k]=c; } });
+  const list=Object.values(best);
+  if(!list.length){ toast('Нет подходящих монет (чистота от 80%, новых для музея)','bad'); Sfx.error(); return; }
+  list.forEach(c=>donateCoin(c,true));
+  Sfx.museum(); toast(`Сдано в музей: ${list.length}`,'good');
+}
+function renderMuseum(){
+  const body=$('museumBody'); if(!body) return;
+  const keep=body.scrollTop;
+  const inc=incomePerSec();
+  $('museumInc').textContent= inc>0 ? `Доход: +$${fmtI(inc)}/с` : 'Сдавайте чистые монеты — они приносят доход';
+  const eligible=new Set(); coins.forEach(c=>{ if(canDonate(c)) eligible.add(mkey(c.tier,c.variant)); });
+  $('museumGive').disabled=!eligible.size;
+  $('museumGive').textContent=eligible.size?`СДАТЬ ПОДХОДЯЩИЕ (${eligible.size})`:'СДАТЬ ПОДХОДЯЩИЕ';
+  let h='';
+  TIERS.forEach((T,t)=>{
+    const n=eraCount(t), done=n===4;
+    h+=`<div class="era"><div class="eraTitle" style="color:${T.color}">ЭПОХА ${ROMAN[t]} · ${T.name.toUpperCase()}
+      <span class="cnt">${n}/4</span>${done?'<b class="ok">ДОХОД ×2</b>':''}</div><div class="slots">`;
+    for(let v=0;v<4;v++){
+      const own=!!S.museum[mkey(t,v)];
+      const ci=T.inc*VAR_INC[v]*(done?2:1);
+      h+=`<div class="slot ${own?'own':'empty'}"><canvas class="px" width="64" height="64" data-mus="${t}:${v}:${own?1:0}"></canvas>
+        <b style="color:${own?T.color:'#6a5538'}">${own?T.coins[v]:'???'}</b>
+        <small>${own?'+$'+fmtI(ci)+'/с':'не найдена'}</small></div>`;
+    }
+    h+=`</div><small class="eraNote">${done?'Эпоха собрана: доход ×2'+(t<3?' · мешки «'+TIERS[t+1].name+'» открыты':''):
+      'Соберите все 4 монеты: доход эпохи ×2'+(t<3?' и откроются мешки «'+TIERS[t+1].name+'» эпохи':'')}</small></div>`;
+  });
+  body.innerHTML=h;
+  body.querySelectorAll('canvas[data-mus]').forEach(cv=>{
+    const [t,v,own]=cv.dataset.mus.split(':').map(Number), g=cv.getContext('2d');
+    g.imageSmoothingEnabled=true; g.clearRect(0,0,64,64);
+    g.drawImage(Assets.sprites[t][v],0,0,64,64);
+    if(!own){
+      g.globalCompositeOperation='source-atop'; g.fillStyle='#1b100a'; g.fillRect(0,0,64,64);
+      g.globalCompositeOperation='source-over'; g.fillStyle='#5a3a1c'; g.font="22px 'Press Start 2P'"; g.textAlign='center'; g.textBaseline='middle'; g.fillText('?',32,34);
+    }
+  });
+  body.scrollTop=keep;
+}
+function toggleMuseum(force){
+  Sfx.init(); const m=$('museum'); const open=force===undefined?!m.classList.contains('open'):force;
+  if(open){ hideCoinMenu(); toggleShop(false,true); renderMuseum(); }
+  m.classList.toggle('open',open); Sfx.tick();
+}
+/* =====================================================================
+   VIP-ЗАКАЗЫ
+   ===================================================================== */
+function genOrder(){
+  let maxT=0; for(let t=0;t<4;t++) if(unlockedEra(t)) maxT=t;
+  const tier=Math.floor(Math.random()*(maxT+1));
+  const n=1+Math.floor(Math.random()*3);
+  const min=[0.85,0.9,0.95][Math.floor(Math.random()*3)];
+  const reward=Math.round(TIERS[tier].sell*n*3.2*(1+(min-0.85)*2)/5)*5+30;
+  S.order={tier,n,min,reward,left:ORDER_TIME};
+}
+function orderEligible(){
+  const o=S.order; if(!o) return [];
+  return coins.filter(c=>!c.drop && c!==(drag&&drag.coin) && c.tier===o.tier && c.progress>=o.min);
+}
+function updateOrderUI(){
+  const o=S.order; if(!o) return;
+  const T=TIERS[o.tier], have=orderEligible().length;
+  const left=Math.max(0,Math.ceil(o.left)), m=Math.floor(left/60), s=left%60;
+  const tm=$('orderTimer'); tm.textContent=`${m}:${String(s).padStart(2,'0')}`; tm.style.color=left<30?'#ff8f7a':'#ffd23c';
+  $('orderReq').innerHTML=`${o.n} × <span style="color:${T.color}">${T.name}</span> эпоха<br>чистота от ${Math.round(o.min*100)}%`;
+  $('orderRew').innerHTML=`Награда: <span style="color:#ffd23c">$${fmt(o.reward)}</span> + редкий мешок`;
+  $('orderHave').innerHTML=`На столе: <span style="color:${have>=o.n?'#7CFF6B':'#f3e2bf'}">${Math.min(have,o.n)}/${o.n}</span>`;
+  $('orderBtn').disabled = have<o.n;
+}
+function completeOrder(){
+  Sfx.init(); const o=S.order; if(!o) return;
+  const el=orderEligible(); if(el.length<o.n) return;
+  el.sort((a,b)=>coinValue(a)-coinValue(b));
+  el.slice(0,o.n).forEach(c=>{
+    coins.splice(coins.indexOf(c),1); if(menuCoin===c) hideCoinMenu(); if(hovered===c) hovered=null;
+    burst(c.x,c.y,18,{cols:['#ffd23c','#fff6b0','#7ec8ff'],spd:190,spdMin:50,life:0.8,size:3,grav:200,up:60});
+  });
+  S.inv.rare++;
+  setMoney(S.money+o.reward);
+  floatText(W/2,hudH+70,'ЗАКАЗ ВЫПОЛНЕН! +$'+fmt(o.reward),'#ffd23c');
+  Sfx.orderDone(); toast(`Заказ выполнен: +$${fmt(o.reward)} и редкий мешок (в рынке)`,'good');
+  genOrder(); refreshShop(); updateOrderUI(); updateHud();
+}
+/* =====================================================================
+   ИНТЕРФЕЙС: рынок
+   ===================================================================== */
+function drawIcon(cv){
+  const k=cv.dataset.ico.split(':'), g=cv.getContext('2d'), n=cv.width;
+  g.clearRect(0,0,n,n); g.imageSmoothingEnabled=true;
+  const R=(x,y,w,h,c)=>{ g.fillStyle=c; g.fillRect(x,y,w,h); };
+  if(k[0]==='coin'){ g.drawImage(Assets.sprites[+k[1]][+(k[2]||0)],0,0,n,n); return; }
+  g.imageSmoothingEnabled=false;
+  if(k[0]==='rnd'){
+    for(let y=0;y<16;y++) for(let x=0;x<16;x++){
+      const d=Math.hypot(x-7.5,y-7.5); if(d>7.6) continue;
+      R(x,y,1,1, d>6.4?'#2a1608' : ((x*7+y*13)%5===0?'#8d6034':(x+y)%3===0?'#5a3a1e':'#4a3018'));
+    }
+    ['.###.','#...#','....#','..##.','..#..','.....','..#..'].forEach((row,yy)=>{ for(let xx=0;xx<5;xx++) if(row[xx]==='#') R(5+xx,4+yy,1,1,'#ffd23c'); });
+    return;
+  }
+  if(k[0]==='bag'){
+    const cols={'0':['#a8743a','#c9954f'],'1':['#7a8896','#b0bcc8'],'2':['#b8860b','#e6b830'],'3':['#6a4a8a','#9a78c0'],
+      rare:['#6a4a8a','#9a78c0'],bonus:['#2f7a2a','#5fc050']}[k[1]]||['#a8743a','#c9954f'];
+    R(6,1,4,2,'#e0c27a'); R(5,3,6,2,'#6e4720');
+    [[4,5,8],[3,6,10],[2,7,12],[2,8,12],[2,9,12],[2,10,12],[3,11,10],[4,12,8],[5,13,6]].forEach(([x,y,w])=>R(x,y,w,1,cols[0]));
+    R(4,7,2,4,cols[1]); R(7,8,2,2,'#ffd23c'); R(6,9,4,1,'#ffd23c');
+  } else if(k[0]==='lock'){
+    R(5,3,6,1,'#c9a46a'); R(5,3,1,5,'#c9a46a'); R(10,3,1,5,'#c9a46a'); R(3,7,10,7,'#8a5a2b'); R(3,7,10,1,'#b8864a'); R(7,9,2,3,'#150c06');
+  } else if(k[0]==='brush'){
+    for(let i=0;i<9;i++) R(5+i,9-i,2,2,'#8a5a2b');
+    R(1,10,5,4,'#e8d28a'); R(1,13,5,1,'#b89a50'); R(4,8,3,3,'#9aa3ad');
+  } else if(k[0]==='scr'){
+    for(let i=0;i<8;i++) R(4+i,10-i,2,2,'#c9d2da');
+    R(11,2,3,2,'#ffffff'); R(1,10,5,4,'#6e4720'); R(1,10,5,1,'#8a5a2b'); R(4,9,3,2,'#9aa3ad');
+  } else if(k[0]==='pol'){
+    R(2,5,12,9,'#6fc4e8'); R(2,5,12,2,'#d8f6ff'); R(4,9,3,2,'#ffffff');
+    R(11,1,1,4,'#ffffff'); R(10,2,3,1,'#ffffff');
+  } else if(k[0]==='cap'){
+    R(1,4,14,3,'#a8743a'); R(1,4,14,1,'#c9954f'); R(2,7,2,7,'#6e4720'); R(12,7,2,7,'#6e4720'); R(6,2,4,2,'#ffd23c');
+  } else if(k[0]==='appr'){
+    for(let y=0;y<10;y++) for(let x=0;x<10;x++){ const d=Math.hypot(x-4.5,y-4.5); if(d<5&&d>3.3) R(x,y,1,1,'#d8e0e6'); else if(d<=3.3) R(x,y,1,1,'#7ec8ff'); }
+    for(let i=0;i<5;i++) R(9+i,9+i,2,2,'#8a5a2b');
+  } else if(k[0]==='tv'){
+    R(1,3,14,10,'#2a2a30'); R(2,4,12,8,'#3a5f86'); R(6,6,1,4,'#fff'); R(7,7,1,2,'#fff'); R(8,7,1,2,'#fff'); R(9,8,1,0,'#fff');
+    R(7,5,1,6,'#ffffff'); R(8,6,1,4,'#ffffff'); R(9,7,1,2,'#ffffff');
+  }
+}
+function pips(l,max){ let s='<div class="pips">'; for(let i=0;i<max;i++) s+=`<i class="${i<l?'on':''}"></i>`; return s+'</div>'; }
+function oddsText(odds){
+  const tot=odds.reduce((a,b)=>a+b,0);
+  return odds.map((o,i)=>`<span style="color:${TIERS[i].color}">${+(o/tot*100).toFixed(1)}%</span>`).join(' · ');
+}
+function refreshShop(){
+  const body=$('shopBody'); if(!body) return;
+  const keep=body.scrollTop; let h='';
+  h+=`<h3>БОНУС</h3>`;
+  h+=`<div class="card"><canvas class="ico px" width="16" height="16" data-ico="tv"></canvas>
+    <div class="meta"><b>Мешок за рекламу</b><small>Посмотрите ролик — получите бонусный мешок</small></div>
+    <button class="btn green" data-act="ad">СМОТРЕТЬ</button></div>`;
+  ['rare','bonus'].forEach(k=>{
+    if(S.inv[k]>0){
+      const B=BAG_KINDS[k];
+      h+=`<div class="card"><canvas class="ico px" width="16" height="16" data-ico="bag:${k}"></canvas>
+        <div class="meta"><b>${B.name} ×${S.inv[k]}</b><small>${B.desc}</small></div>
+        <button class="btn green" data-act="inv" data-id="${k}">ОТКРЫТЬ</button></div>`;
+    }
+  });
+  h+=`<h3>ДОБЫЧА</h3>`;
+  h+=`<div class="card"><canvas class="ico px" width="16" height="16" data-ico="rnd"></canvas>
+    <div class="meta"><b>${SINGLE.name}</b><small>Случайная монета — какая, узнаете после очистки</small><small>Эпохи: ${oddsText(SINGLE.odds)}</small></div>
+    <button class="btn" data-act="single" data-cost="${SINGLE.price}">$${fmt(SINGLE.price)}</button></div>`;
+  TIERS.forEach((T,t)=>{
+    const open=unlockedEra(t);
+    h+=`<div class="card ${open?'':'locked'}"><canvas class="ico px" width="16" height="16" data-ico="${open?'bag:'+t:'lock'}"></canvas>
+      <div class="meta"><b style="color:${T.color}">Мешок: ${T.name}</b>
+      <small>${open?'2–3 монеты этой эпохи (4 вида)':'Закрыто: соберите в музее эпоху «'+TIERS[t-1].name+'»'}</small></div>
+      <button class="btn" data-act="ebag" data-id="${t}" data-cost="${T.bag}" ${open?'':'data-lock="1" disabled'}>$${fmt(T.bag)}</button></div>`;
+  });
+  h+=`<h3>УЛУЧШЕНИЯ</h3>`;
+  ['brush','scr','pol','cap','appr'].forEach(key=>{
+    const U=UPS[key], l=S.up[key], max=l>=U.max, cost=U.cost(l);
+    h+=`<div class="card"><canvas class="ico px" width="16" height="16" data-ico="${key}"></canvas>
+      <div class="meta"><b>${U.name} · ур. ${l}</b>${pips(l,U.max)}<small>${U.info(l)}${max?'':' → '+U.info(l+1).split(' · ').pop()}</small></div>
+      <button class="btn gold" data-act="up" data-id="${key}" data-cost="${cost}" ${max?'data-lock="1" disabled':''}>${max?'МАКС':'$'+fmt(cost)}</button></div>`;
+  });
+  h+=`<h3>КАТАЛОГ МОНЕТ</h3>`;
+  TIERS.forEach((t,i)=>{
+    const k=1+0.15*S.up.appr, lo=Math.round(t.sell*VAR_SELL[0]*k), hi=Math.round(t.sell*VAR_SELL[3]*k);
+    h+=`<div class="card info"><canvas class="ico px" width="48" height="48" data-ico="coin:${i}:0"></canvas>
+      <div class="meta"><b style="color:${t.color}">${t.name} эпоха</b><small>${t.rarity} · 4 вида · $${fmt(lo)}–$${fmt(hi)}</small></div></div>`;
+  });
+  body.innerHTML=h;
+  body.querySelectorAll('canvas.ico').forEach(drawIcon);
+  syncShopButtons();
+  body.scrollTop=keep;
+}
+function syncShopButtons(){
+  const body=$('shopBody'); if(!body) return;
+  body.querySelectorAll('button[data-cost]').forEach(b=>{
+    b.disabled = b.dataset.lock==='1' || S.money<+b.dataset.cost;
+  });
+}
+$('shopBody').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
+  const a=b.dataset.act, id=b.dataset.id;
+  if(a==='single') buyRandomCoin(); else if(a==='ebag') buyEraBag(+id); else if(a==='up') buyUpgrade(id);
+  else if(a==='inv') openInvBag(id); else if(a==='ad') watchAd();
+});
+function toggleShop(force,quiet){
+  const s=$('shop'); const open=force===undefined?!s.classList.contains('open'):force;
+  if(!quiet) Sfx.init();
+  if(open) { toggleMuseum(false); hideCoinMenu(); }
+  s.classList.toggle('open',open); $('marketBtn').textContent=open?'ЗАКРЫТЬ РЫНОК':'РЫНОК'; if(!quiet) Sfx.tick();
+}
+const TOOL_BTN={brush:'toolBrush',scraper:'toolScr',polish:'toolPol',hand:'toolHand'};
+function setTool(t){
+  S.tool=t; hideCoinMenu();
+  Object.keys(TOOL_BTN).forEach(k=>$(TOOL_BTN[k]).classList.toggle('active',k===t));
+  canvas.style.cursor=t==='hand'?'grab':'none';
+}
+let lastMuseumTxt='';
+function updateHud(){
+  const nh=$('hud').offsetHeight;
+  if(nh!==hudH){ hudH=nh; document.documentElement.style.setProperty('--hud',hudH+'px'); applyLayout(); }
+  $('slots').textContent=`СТОЛ ${coins.length}/${capacity()}`;
+  const sellable=coins.filter(c=>c.done&&!canDonate(c));
+  const sum=sellable.reduce((a,c)=>a+coinValue(c),0);
+  const btn=$('sellAll'); btn.textContent=sellable.length?`ПРОДАТЬ ВСЕ ОЧИЩЕННЫЕ (${sellable.length}) +$${fmt(sum)}`:'ПРОДАТЬ ВСЕ ОЧИЩЕННЫЕ';
+  btn.disabled=!sellable.length;
+  const mt=`МУЗЕЙ ${museumCount()}/16`; if(mt!==lastMuseumTxt){ lastMuseumTxt=mt; $('museumBtn').textContent=mt; }
+  const inc=incomePerSec(); $('incomeTxt').textContent=inc>0?`+$${fmtI(inc)}/с`:'';
+  const ab=$('adBtn'); ab.disabled=adCd>0; ab.textContent=adCd>0?`МЕШОК ЧЕРЕЗ ${Math.ceil(adCd)}с`:'МЕШОК ЗА РЕКЛАМУ';
+}
+$('marketBtn').onclick=()=>toggleShop();
+$('shopClose').onclick=()=>toggleShop(false);
+$('sellAll').onclick=sellAllClean;
+$('museumBtn').onclick=()=>toggleMuseum();
+$('museumClose').onclick=()=>toggleMuseum(false);
+$('museumGive').onclick=donateAllEligible;
+$('museum').addEventListener('pointerdown',e=>{ if(e.target.id==='museum') toggleMuseum(false); });
+$('orderBtn').onclick=completeOrder;
+$('orderHead').onclick=()=>$('order').classList.toggle('min');
+$('adBtn').onclick=()=>watchAd();
+Object.keys(TOOL_BTN).forEach(k=>{ $(TOOL_BTN[k]).onclick=()=>{ Sfx.init(); setTool(k); Sfx.tick(); }; });
+$('muteBtn').onclick=()=>{ Sfx.init(); Sfx.setMuted(!Sfx.muted); $('muteBtn').textContent='ЗВУК: '+(Sfx.muted?'ВЫКЛ':'ВКЛ'); };
+/* ---- меню монеты (для мыши и пальца: без клавиатуры и ПКМ) ---- */
+function hideCoinMenu(){ menuCoin=null; $('coinMenu').style.display='none'; }
+function refreshCoinMenu(){
+  const c=menuCoin; if(!c) return;
+  const T=TIERS[c.tier], kn=known(c);
+  $('cmTitle').textContent=kn?T.coins[c.variant]:'Неизвестная монета';
+  $('cmTitle').style.color=kn?T.color:'#d9c39a';
+  $('cmInfo').textContent=`Чистота ${Math.floor(c.progress*100)}%`+(kn?` · $${fmt(coinValue(c))}`:'');
+  $('cmSell').textContent=kn?`ПРОДАТЬ $${fmt(coinValue(c))}`:'ПРОДАТЬ (ШТРАФ)';
+  const mb=$('cmMuseum');
+  if(kn && S.museum[mkey(c.tier,c.variant)]){ mb.textContent='УЖЕ В МУЗЕЕ'; mb.disabled=true; }
+  else if(c.progress<MUSEUM_AT){ mb.textContent=`В МУЗЕЙ (ОТ ${Math.round(MUSEUM_AT*100)}%)`; mb.disabled=true; }
+  else { mb.textContent='В МУЗЕЙ'; mb.disabled=false; }
+}
+function openCoinMenu(c){
+  menuCoin=c; refreshCoinMenu();
+  const m=$('coinMenu'); m.style.display='flex';
+  const mw=196, mh=m.offsetHeight||150;
+  let left=clamp(c.x-mw/2,6,W-mw-6), top=c.y+c.r+8;
+  if(top+mh>H-6) top=c.y-c.r-mh-8;
+  top=clamp(top,hudH+4,H-mh-6);
+  m.style.left=Math.round(left)+'px'; m.style.top=Math.round(top)+'px';
+  Sfx.tick();
+}
+$('cmClose').onclick=hideCoinMenu;
+$('cmSell').onclick=()=>{ if(menuCoin){ Sfx.init(); sellCoin(menuCoin); } };
+$('cmMuseum').onclick=()=>{ if(menuCoin){ Sfx.init(); donateCoin(menuCoin); } };
+/* =====================================================================
+   ВВОД (мышь и палец; клавиатура — необязательные горячие клавиши)
+   ===================================================================== */
+function releaseAll(){ coins.forEach(c=>c.frozen=false); cleaning=false; lastBrush=null; }
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary || pauseReasons.size) return;
+  Sfx.init(); hideCoinMenu();
+  try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+  mouse.x=e.clientX; mouse.y=e.clientY; mouse.inside=true;
+  ptr.id=e.pointerId; ptr.x=mouse.x; ptr.y=mouse.y; ptr.t=performance.now(); ptr.moved=false;
+  const grab = e.button===2 || S.tool==='hand';
+  if(grab){
+    const c=pickCoin(mouse.x,mouse.y,4);
+    if(c){
+      drag={coin:c,ox:c.x-mouse.x,oy:c.y-mouse.y};
+      coins.splice(coins.indexOf(c),1); coins.push(c);
+      c.frozen=false; canvas.style.cursor='grabbing';
+    }
+  } else if(e.button===0 || e.pointerType!=='mouse'){
+    cleaning=true; lastBrush={x:mouse.x,y:mouse.y};
+    const c=pickCoin(mouse.x,mouse.y);
+    if(c){ c.frozen=true; c.vx=c.vy=c.av=0; }
+  }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!e.isPrimary && e.pointerType!=='mouse') return;
+  mouse.x=e.clientX; mouse.y=e.clientY; mouse.inside=true;
+  if(drag && Math.hypot(mouse.x-ptr.x,mouse.y-ptr.y)>8) ptr.moved=true;
+  if(cleaning&&!drag&&lastBrush&&!pauseReasons.size){ toolStroke(lastBrush.x,lastBrush.y,mouse.x,mouse.y); lastBrush={x:mouse.x,y:mouse.y}; }
+});
+function endPointer(e){
+  if(e && e.isPrimary===false) return;
+  if(drag){
+    const c=drag.coin; drag=null;
+    const tap=!ptr.moved && performance.now()-ptr.t<650;
+    const sp=Math.hypot(c.vx,c.vy); if(sp>1800){ c.vx*=1800/sp; c.vy*=1800/sp; }
+    canvas.style.cursor=S.tool==='hand'?'grab':'none';
+    if(tap){ c.vx=c.vy=0; openCoinMenu(c); }
+    else if(inZone(c.x,c.y)) trySellZone(c);
+  }
+  releaseAll();
+  if(e && e.pointerType==='touch') mouse.inside=false;
+}
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('pointerleave',()=>{ mouse.inside=false; });
+canvas.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') mouse.inside=true; });
+addEventListener('keydown',e=>{
+  if(e.repeat) return; const k=e.key.toLowerCase();
+  if(k==='1') setTool('brush'); else if(k==='2') setTool('scraper'); else if(k==='3') setTool('polish');
+  else if(k==='4'||k==='h'||k==='р') setTool('hand');
+  else if(k==='m'||k==='ь') toggleShop();
+  else if(k==='escape'){ toggleShop(false); toggleMuseum(false); hideCoinMenu(); }
+});
+function resize(){
+  W=canvas.width=innerWidth; H=canvas.height=innerHeight;
+  hudH=$('hud').offsetHeight; document.documentElement.style.setProperty('--hud',hudH+'px');
+  applyLayout(); updateHud();
+}
+addEventListener('resize',resize);
+/* =====================================================================
+   ФИЗИКА
+   ===================================================================== */
+function physics(dt){
+  const dc=drag&&drag.coin;
+  for(const c of coins){
+    if(c.drop>0) continue;
+    if(c.frozen){ c.vx=c.vy=c.av=0; continue; }
+    if(c===dc){
+      const tx=mouse.x+drag.ox, ty=mouse.y+drag.oy;
+      let vx=(tx-c.x)*22, vy=(ty-c.y)*22; const sp=Math.hypot(vx,vy);
+      if(sp>3200){ vx*=3200/sp; vy*=3200/sp; }
+      c.vx=vx; c.vy=vy; c.av*=Math.exp(-3*dt);
+    } else {
+      const f=Math.exp(-1.4*dt); c.vx*=f; c.vy*=f;
+      const sp=Math.hypot(c.vx,c.vy);
+      if(sp>0){ const ns=Math.max(0,sp-170*dt); c.vx*=ns/sp; c.vy*=ns/sp; }
+      c.av*=Math.exp(-2.5*dt);
+    }
+    c.x+=c.vx*dt; c.y+=c.vy*dt; c.angle+=c.av*dt;
+  }
+  walls();
+  for(let it=0;it<4;it++){
+    for(let i=0;i<coins.length;i++) for(let j=i+1;j<coins.length;j++) collide(coins[i],coins[j],dc);
+    walls();
+  }
+}
+function walls(){
+  for(const c of coins){
+    if(c.drop>0) continue;
+    let hit=0;
+    if(c.x<c.r){ c.x=c.r; if(c.vx<0){hit=-c.vx;c.vx*=-0.5;} }
+    if(c.x>W-c.r){ c.x=W-c.r; if(c.vx>0){hit=c.vx;c.vx*=-0.5;} }
+    if(c.y<hudH+c.r){ c.y=hudH+c.r; if(c.vy<0){hit=-c.vy;c.vy*=-0.5;} }
+    if(c.y>H-c.r){ c.y=H-c.r; if(c.vy>0){hit=c.vy;c.vy*=-0.5;} }
+    if(hit>160 && clock-c.snd>0.1){ c.snd=clock; Sfx.wall(clamp(hit/700,0.1,1)); }
+  }
+}
+function collide(a,b,dc){
+  if(a.drop>0||b.drop>0) return;
+  const dx=b.x-a.x, dy=b.y-a.y, min=a.r+b.r, d2=dx*dx+dy*dy;
+  if(d2>=min*min) return;
+  const d=Math.sqrt(d2)||0.001, nx=dx/d, ny=dy/d, pen=min-d;
+  const ima=a.frozen?0:1/(a.m*(a===dc?6:1)), imb=b.frozen?0:1/(b.m*(b===dc?6:1)), sum=ima+imb;
+  if(sum===0) return;
+  a.x-=nx*pen*ima/sum; a.y-=ny*pen*ima/sum; b.x+=nx*pen*imb/sum; b.y+=ny*pen*imb/sum;
+  const rvx=b.vx-a.vx, rvy=b.vy-a.vy, rvn=rvx*nx+rvy*ny;
+  if(rvn<0){
+    const j=-(1+0.72)*rvn/sum;
+    a.vx-=j*ima*nx; a.vy-=j*ima*ny; b.vx+=j*imb*nx; b.vy+=j*imb*ny;
+    const tv=-rvx*ny+rvy*nx; if(!a.frozen)a.av-=tv*0.004; if(!b.frozen)b.av-=tv*0.004;
+    const sp=-rvn;
+    if(sp>55 && clock-a.snd>0.07 && clock-b.snd>0.07){
+      a.snd=b.snd=clock; Sfx.clink(clamp(sp/650,0.05,1), 0);
+    }
+  }
+}
+/* =====================================================================
+   СОХРАНЕНИЕ (localStorage + Яндекс player.setData)
+   ===================================================================== */
+let saveDirty=false, lastCloud=0, player=null;
+function markDirty(){ saveDirty=true; }
+function snapshot(){
+  return {
+    v:2, ts:Date.now(), money:Math.floor(S.money), up:S.up, museum:S.museum, inv:S.inv, order:S.order,
+    coins:coins.map(c=>({t:c.tier,v:c.variant,cond:+c.cond.toFixed(3),done:c.done,pol:+(c.polished?1:c.polCount/Math.max(1,c.coreCount)).toFixed(2)}))
+  };
+}
+function save(force){
+  if(!saveDirty && !force) return;
+  saveDirty=false;
+  const snap=snapshot();
+  try{ localStorage.setItem(SAVE_KEY,JSON.stringify(snap)); }catch(e){}
+  if(window.ysdk && player){
+    const now=Date.now();
+    if(now-lastCloud>(force?5000:30000)){
+      lastCloud=now;
+      try{ const p=player.setData(snap); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+    }
+  }
+}
+let restoreCoins=[];
+function applySave(d){
+  if(!d||typeof d!=='object') return false;
+  S.money=Math.max(0,+d.money||0);
+  if(d.up) Object.keys(S.up).forEach(k=>{ if(typeof d.up[k]==='number') S.up[k]=clamp(Math.floor(d.up[k]),0,UPS[k].max); });
+  if(d.museum&&typeof d.museum==='object'){ S.museum={}; Object.keys(d.museum).forEach(k=>{ if(/^[0-3]_[0-3]$/.test(k)&&d.museum[k]) S.museum[k]=true; }); }
+  if(d.inv){ S.inv.rare=Math.max(0,+d.inv.rare||0); S.inv.bonus=Math.max(0,+d.inv.bonus||0); }
+  if(d.order && TIERS[d.order.tier] && d.order.n>0 && d.order.left>0) S.order=d.order;
+  if(Array.isArray(d.coins)) restoreCoins=d.coins.filter(c=>TIERS[c.t]&&c.v>=0&&c.v<4).slice(0,capacityAt(S.up.cap));
+  return true;
+}
+async function loadProgress(){
+  let local=null, cloud=null;
+  try{ const s=localStorage.getItem(SAVE_KEY); if(s) local=JSON.parse(s); }catch(e){}
+  if(window.ysdk && player){ try{ const d=await player.getData(); if(d&&d.v) cloud=d; }catch(e){} }
+  const d=(cloud&&(!local||(cloud.ts||0)>(local.ts||0)))?cloud:local;
+  return d?applySave(d):false;
+}
+/* =====================================================================
+   ЯНДЕКС ИГРЫ SDK и ПАУЗА
+   ===================================================================== */
+async function initYandex(){
+  try{
+    if(typeof YaGames!=='undefined'){
+      window.ysdk = await Promise.race([ YaGames.init(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('sdk timeout')),5000)) ]);
+    }
+  }catch(e){ console.warn('[YSDK] недоступен, игра работает локально',e); window.ysdk=null; }
+  if(window.ysdk){
+    try{ player=await window.ysdk.getPlayer({scopes:false}); }catch(e){ player=null; }
+    try{
+      if(window.ysdk.on){
+        window.ysdk.on('game_api_pause',()=>setPaused(true,'api'));
+        window.ysdk.on('game_api_resume',()=>setPaused(false,'api'));
+      }
+    }catch(e){}
+  }
+}
+function setPaused(on,reason){
+  const was=pauseReasons.size>0;
+  if(on) pauseReasons.add(reason); else pauseReasons.delete(reason);
+  const now=pauseReasons.size>0;
+  if(now===was) return;
+  $('pauseOv').style.display=now?'flex':'none';
+  if(now){
+    Sfx.suspend(); cleaning=false; lastBrush=null; if(drag){ drag=null; } releaseAll(); save(true);
+    if(window.ysdk){ try{ window.ysdk.features.GameplayAPI?.stop(); }catch(e){} }
+  } else {
+    Sfx.resume(); last=performance.now();
+    if(window.ysdk){ try{ window.ysdk.features.GameplayAPI?.start(); }catch(e){} }
+  }
+}
+document.addEventListener('visibilitychange',()=>setPaused(document.hidden,'tab'));
+addEventListener('pagehide',()=>save(true));
+function giveBonusBag(){
+  S.inv.bonus++; adCd=AD_COOLDOWN;
+  toast('Бонусный мешок получен! Откройте его в рынке','good'); Sfx.upgrade();
+  refreshShop(); updateHud(); markDirty(); save(true);
+}
+function watchAd(){
+  Sfx.init();
+  if(adCd>0){ toast(`Следующий бонус через ${Math.ceil(adCd)} с`,'bad'); return; }
+  if(window.ysdk && window.ysdk.adv && window.ysdk.adv.showRewardedVideo){
+    let rewarded=false;
+    try{
+      window.ysdk.adv.showRewardedVideo({ callbacks:{
+        onOpen:()=>setPaused(true,'ad'),
+        onRewarded:()=>{ rewarded=true; },
+        onClose:()=>{ setPaused(false,'ad'); if(rewarded) giveBonusBag(); },
+        onError:()=>{ setPaused(false,'ad'); toast('Реклама сейчас недоступна','bad'); }
+      }});
+    }catch(e){ setPaused(false,'ad'); toast('Реклама сейчас недоступна','bad'); }
+  } else {
+    giveBonusBag();   // локально, без SDK — просто выдаём награду
+    toast('(локальный режим: без рекламы)','');
+  }
+}
+/* =====================================================================
+   ОБНОВЛЕНИЕ
+   ===================================================================== */
+function update(dt){
+  clock+=dt;
+  for(const c of coins){
+    if(c.drop>0){
+      c.drop-=dt;
+      if(c.drop<=0){ c.drop=0; Sfx.spawn(); burst(c.x,c.y,10,{cols:['#8d6034','#5a3a1e','#7a4e28'],spd:90,life:0.5,size:3}); }
+    }
+    if(c.pop>0) c.pop=Math.max(0,c.pop-dt*0.4);
+    if(c.done&&c.dirtFade>0) c.dirtFade=Math.max(0,c.dirtFade-dt*1.8);
+    if(c.polished&&c.dullFade>0) c.dullFade=Math.max(0,c.dullFade-dt*1.5);
+  }
+  const sub=2; for(let i=0;i<sub;i++) physics(dt/sub);
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i]; p.life-=dt; if(p.life<=0){ particles.splice(i,1); continue; }
+    p.vy+=p.grav*dt; p.vx*=Math.exp(-1.5*dt); p.x+=p.vx*dt; p.y+=p.vy*dt;
+  }
+  for(let i=floaters.length-1;i>=0;i--){ const f=floaters[i]; f.life-=dt; f.y-=28*dt; if(f.life<=0) floaters.splice(i,1); }
+  Sfx.update(dt);
+  hovered = menuCoin ? menuCoin : (mouse.inside && !drag ? pickCoin(mouse.x,mouse.y) : (drag?drag.coin:null));
+  giftTimer+=dt;
+  if(giftTimer>1){
+    giftTimer=0;
+    if(coins.length===0 && pendingSpawns===0 && S.money<SINGLE.price){ spawnCoin(0); toast('Старьёвщик подарил вам грязную монету','good'); }
+  }
+  // пассивный доход музея
+  const inc=incomePerSec();
+  if(inc>0){
+    incAcc+=inc*dt/60;
+    if(incAcc>=1){ const w=Math.floor(incAcc); incAcc-=w; S.money+=w; $('balanceTxt').textContent=fmt(S.money); incomeDirty=true; markDirty(); }
+  }
+  if(adCd>0) adCd=Math.max(0,adCd-dt);
+  if(S.order){ S.order.left-=dt; if(S.order.left<=0){ toast('Заказ истёк — появился новый','bad'); genOrder(); } }
+  uiTimer+=dt;
+  if(uiTimer>0.25){
+    uiTimer=0; updateHud(); updateOrderUI();
+    if(incomeDirty){ incomeDirty=false; syncShopButtons(); }
+    if(menuCoin){ if(coins.indexOf(menuCoin)<0) hideCoinMenu(); else refreshCoinMenu(); }
+    if($('museum').classList.contains('open')) { const g=$('museumGive'); let any=false; for(const c of coins) if(canDonate(c)){ any=true; break; } if(g.disabled===any) renderMuseum(); }
+  }
+  saveTimer+=dt; if(saveTimer>8){ saveTimer=0; save(false); }
+}
+/* =====================================================================
+   ОТРИСОВКА
+   ===================================================================== */
+const PF="'Press Start 2P', monospace";
+function drawBackground(){
+  ctx.imageSmoothingEnabled=false;
+  const img=Assets.wood||Assets.woodProc;
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  const s=Math.max(W/iw,H/ih), dw=iw*s, dh=ih*s;
+  ctx.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);
+  const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
+  g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0.45)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function pxText(text,x,y,color,size=8,align='center'){
+  ctx.font=`${size}px ${PF}`; ctx.textAlign=align; ctx.textBaseline='middle';
+  ctx.fillStyle='#000'; ctx.fillText(text,x+1,y+1); ctx.fillText(text,x-1,y+1); ctx.fillText(text,x,y+2);
+  ctx.fillStyle=color; ctx.fillText(text,x,y);
+}
+function drawZone(){
+  const z=Z, hot=drag&&inZone(drag.coin.x,drag.coin.y);
+  ctx.fillStyle=hot?'rgba(60,110,40,.55)':'rgba(15,8,3,.55)'; ctx.fillRect(z.x,z.y,z.w,z.h);
+  ctx.lineWidth=4; ctx.strokeStyle=hot?'#7CFF6B':'#c9a46a'; ctx.setLineDash([8,6]); ctx.strokeRect(z.x+2,z.y+2,z.w-4,z.h-4); ctx.setLineDash([]);
+  pxText('СКУПЩИК',z.x+z.w/2,z.y+22,hot?'#eaffd8':'#ffd23c',12);
+  if(hot){
+    const c=drag.coin, kn=known(c);
+    pxText(kn?'$'+fmt(coinValue(c)):'$ ? (грязная)',z.x+z.w/2,z.y+z.h-20,c.done?'#7CFF6B':'#ffb07a',kn?12:9);
+  } else pxText('брось монету сюда',z.x+z.w/2,z.y+z.h-20,'#d9c39a',8);
+}
+function drawShadow(c){
+  const lift=(c===(drag&&drag.coin)?10:0)+(c.drop>0?Math.pow(c.drop/0.32,2)*120:0);
+  ctx.fillStyle='rgba(0,0,0,0.38)';
+  ctx.beginPath(); ctx.ellipse(c.x+5+lift*0.3,c.y+7+lift*0.3,c.r*1.02,c.r*0.96,0,0,6.283); ctx.fill();
+}
+function drawCoin(c){
+  const isDrag=drag&&drag.coin===c;
+  const dt=c.drop>0?c.drop/0.32:0, lift=(isDrag?10:0)+dt*dt*120;
+  const sc=1+(isDrag?0.07:0)+dt*0.5+c.pop;
+  ctx.save(); ctx.translate(c.x,c.y-lift); ctx.rotate(c.angle); ctx.scale(sc,sc);
+  ctx.imageSmoothingEnabled=true; ctx.drawImage(c.sprite,-c.r,-c.r,c.r*2,c.r*2);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0,0,c.r*0.995,0,6.283); ctx.clip();
+  ctx.imageSmoothingEnabled=false;
+  if(c.dullFade>0.01){ ctx.globalAlpha=c.dullFade; ctx.drawImage(c.dullCv,-c.r,-c.r,c.r*2,c.r*2); ctx.globalAlpha=1; }   // тусклость — до полировки
+  if(c.hasScr){ ctx.drawImage(c.scrCv,-c.r,-c.r,c.r*2,c.r*2); }
+  if(c.dirtFade>0.01){ ctx.globalAlpha=c.dirtFade; ctx.drawImage(c.dirt,-c.r,-c.r,c.r*2,c.r*2); ctx.globalAlpha=1; }
+  ctx.restore();
+  ctx.restore();
+  if(c.polished){   // глянцевый блик
+    const k=1-c.dullFade;
+    ctx.save(); ctx.beginPath(); ctx.arc(c.x,c.y-lift,c.r*sc*0.995,0,6.283); ctx.clip();
+    const gx=c.x-c.r*0.32*sc, gy=c.y-lift-c.r*0.38*sc;
+    const g=ctx.createRadialGradient(gx,gy,0,gx,gy,c.r*0.95*sc);
+    g.addColorStop(0,`rgba(255,255,255,${0.34*k})`); g.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=g; ctx.fillRect(c.x-c.r*sc,c.y-lift-c.r*sc,c.r*2*sc,c.r*2*sc);
+    ctx.restore();
+  }
+  if(c.done){
+    const pulse=0.25+0.2*Math.sin(clock*4+c.id);
+    ctx.strokeStyle=c.polished?`rgba(190,240,255,${pulse+0.2})`:`rgba(255,230,120,${pulse*0.7})`; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.arc(c.x,c.y-lift,c.r*sc+3,0,6.283); ctx.stroke();
+    if(c.polished){
+      const ph=((clock*0.7+c.id*0.37)%2.6);
+      if(ph<0.5){
+        const a=Math.sin(ph/0.5*Math.PI), sx=c.x-c.r*0.35, sy=c.y-lift-c.r*0.4, L=Math.round(10*a/2)*2;
+        ctx.fillStyle='#fff'; ctx.fillRect(sx-1,sy-L,3,L*2+3); ctx.fillRect(sx-L,sy-1,L*2+3,3);
+      }
+    }
+  }
+  if(c.frozen && !c.done){
+    ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=2; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.arc(c.x,c.y,c.r+2,0,6.283); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if(c.drop<=0 && known(c) && canDonate(c) && c!==(drag&&drag.coin)){
+    pxText('МУЗЕЙ!',c.x,c.y+c.r-8,'#7ec8ff',7);
+  }
+}
+function drawPill(c){
+  if(c.drop>0) return;
+  const w=80,h=14, x=Math.round(c.x-w/2), y=Math.round(c.y-c.r-h-6-(c===(drag&&drag.coin)?10:0));
+  if(y<hudH+2) return;
+  let p=c.progress, col, label;
+  if(c.done){ p=polishProg(c); col=c.polished?'#7ec8ff':'#4f86a8'; label=c.polished?'БЛЕСК':'ПОЛИР '+Math.floor(p*100)+'%'; }
+  else { col=p<0.33?'#e8573f':p<0.66?'#f0b030':'#a8d83c'; label=Math.floor(p*100)+'%'; }
+  ctx.fillStyle='#140b05'; ctx.fillRect(x-2,y-2,w+4,h+4);
+  ctx.fillStyle='#3a2a1a'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=col; ctx.fillRect(x,y,Math.round(w*p/2)*2,h);
+  pxText(label,x+w/2,y+h/2+1,'#fff',7);
+}
+function drawTooltip(c){
+  const T=TIERS[c.tier], v=coinValue(c), kn=known(c);
+  let lines;
+  if(kn){
+    lines=[
+      [T.coins[c.variant],T.color],
+      [T.name+' эпоха · '+T.rarity,'#d9c39a'],
+      [c.done?`Блеск ${Math.floor(polishProg(c)*100)}%`+(scratchFrac(c)>0.02?` · Царапины ${Math.floor(Math.min(1,scratchFrac(c)*2)*100)}%`:''):'Чистота '+Math.floor(c.progress*100)+'%', c.done?'#9be7ff':'#f3e2bf'],
+      ['Цена: $'+fmt(v)+(c.done?'':' (штраф)'),'#ffd23c'],
+    ];
+    if(canDonate(c)) lines.push(['Новая для музея!','#7ec8ff']);
+  } else {
+    lines=[
+      ['Неизвестная монета','#d9c39a'],
+      ['Чистота '+Math.floor(c.progress*100)+'%','#f3e2bf'],
+      ['Цена: ??? (очистите)','#ffd23c'],
+    ];
+  }
+  ctx.font=`8px ${PF}`; let w=0; lines.forEach(l=>w=Math.max(w,ctx.measureText(l[0]).width)); w=Math.ceil(w)+20;
+  const h=lines.length*15+10;
+  let x=clamp(Math.round(c.x-w/2),6,W-w-6), y=Math.round(c.y-c.r-h-30);
+  if(y<hudH+6) y=Math.round(c.y+c.r+14);
+  ctx.fillStyle='#140b05'; ctx.fillRect(x-3,y-3,w+6,h+6);
+  ctx.fillStyle='#2b1a0e'; ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#8a5a2b'; ctx.lineWidth=2; ctx.strokeRect(x+1,y+1,w-2,h-2);
+  lines.forEach((l,i)=>pxText(l[0],x+w/2,y+13+i*15,l[1],8));
+}
+function drawToolCursor(){
+  if(!mouse.inside||S.tool==='hand'||drag) return;
+  const tool=S.tool, r=TOOLS[tool].r(toolLvl(tool));
+  const cl={brush:['#ffd23c','rgba(255,255,255,.85)'],scraper:['#ff9a5a','rgba(255,205,170,.9)'],polish:['#9be7ff','rgba(215,245,255,.9)']}[tool];
+  ctx.save(); ctx.lineWidth=3; ctx.setLineDash([5,5]); ctx.lineDashOffset=cleaning?-clock*20:0;
+  ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(mouse.x+1,mouse.y+1,r,0,6.283); ctx.stroke();
+  ctx.strokeStyle=cleaning?cl[0]:cl[1]; ctx.beginPath(); ctx.arc(mouse.x,mouse.y,r,0,6.283); ctx.stroke();
+  ctx.restore();
+  const bx=Math.round(mouse.x), by=Math.round(mouse.y);
+  if(tool==='brush'){
+    ctx.fillStyle='#000'; ctx.fillRect(bx-3,by-3,8,8);
+    ctx.fillStyle='#e8d28a'; ctx.fillRect(bx-2,by-2,6,6);
+    for(let i=0;i<5;i++){ ctx.fillStyle='#000'; ctx.fillRect(bx+4+i*3-1,by-5-i*3-1,6,6); ctx.fillStyle='#8a5a2b'; ctx.fillRect(bx+4+i*3,by-5-i*3,4,4); }
+  } else if(tool==='scraper'){
+    ctx.fillStyle='#000'; ctx.fillRect(bx-3,by-3,10,10);
+    ctx.fillStyle='#c9d2da'; ctx.fillRect(bx-2,by-2,8,8);
+    for(let i=0;i<5;i++){ ctx.fillStyle='#000'; ctx.fillRect(bx+6+i*3-1,by-7-i*3-1,6,6); ctx.fillStyle='#6e4720'; ctx.fillRect(bx+6+i*3,by-7-i*3,4,4); }
+  } else {
+    ctx.fillStyle='#000'; ctx.fillRect(bx-5,by-5,14,14);
+    ctx.fillStyle='#6fc4e8'; ctx.fillRect(bx-4,by-4,12,12);
+    ctx.fillStyle='#d8f6ff'; ctx.fillRect(bx-4,by-4,12,3);
+    ctx.fillStyle='#fff'; ctx.fillRect(bx-1,by+1,3,2);
+  }
+}
+function render(){
+  drawBackground(); drawZone();
+  coins.forEach(drawShadow);
+  coins.forEach(drawCoin);
+  for(const p of particles){
+    ctx.globalAlpha=clamp(p.life/p.max*1.6,0,1); ctx.fillStyle=p.col;
+    const s=p.size; ctx.fillRect(Math.round(p.x/2)*2,Math.round(p.y/2)*2,s,s);
+  }
+  ctx.globalAlpha=1;
+  coins.forEach(c=>{ if(c!==hovered) drawPill(c); });
+  if(hovered) drawTooltip(hovered);
+  for(const f of floaters){ ctx.globalAlpha=clamp(f.life/f.max*2,0,1); pxText(f.text,f.x,f.y,f.color,11); }
+  ctx.globalAlpha=1;
+  drawToolCursor();
+}
+/* =====================================================================
+   СТАРТ
+   ===================================================================== */
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.033,(now-last)/1000); last=now;
+  if(!pauseReasons.size) update(dt);
+  render(); requestAnimationFrame(frame);
+}
+(async function init(){
+  try{ await document.fonts.load("10px 'Press Start 2P'"); }catch(e){}
+  await initYandex();
+  const hadSave=await loadProgress();
+  await loadAssets();
+  const hc=$('hudCoin').getContext('2d'); hc.imageSmoothingEnabled=true; hc.drawImage(Assets.sprites[2][0],0,0,24,24);
+  resize(); setTool('brush');
+  if(!S.order) genOrder();
+  $('balanceTxt').textContent=fmt(S.money);
+  refreshShop(); updateHud(); updateOrderUI();
+  $('loading').remove();
+  if(hadSave && restoreCoins.length){
+    restoreCoins.forEach((r,i)=>setTimeout(()=>{ spawnCoin(r.t,r.v,{cond:r.cond,done:r.done,pol:r.pol}); updateHud(); },150+i*120));
+    setTimeout(()=>toast('С возвращением! Прогресс загружен','good'),500);
+  } else if(!hadSave){
+    setTimeout(()=>spawnCoin(rollIdx(SINGLE.odds)),150);
+    setTimeout(()=>{ spawnCoin(rollIdx(SINGLE.odds)); updateHud(); },450);
+    setTimeout(()=>toast('Очищайте грязные монеты — только так узнаете, что это за монета!','good'),700);
+  }
+  setTimeout(()=>{ $('hint').style.opacity=.55; },12000);
+  last=performance.now(); requestAnimationFrame(frame);
+  // игра готова к игре — сообщаем платформе
+  if(window.ysdk){ try{ window.ysdk.features.LoadingAPI?.ready(); }catch(e){} try{ window.ysdk.features.GameplayAPI?.start(); }catch(e){} }
+})();
+</script>
+</body>
+</html>
